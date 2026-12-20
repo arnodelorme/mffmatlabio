@@ -79,6 +79,9 @@ def test_public_reference_files_complete() -> None:
                 f"Incomplete reference keys in {ref_file}: {REQUIRED_SUCCESS_KEYS - set(ref.keys())}"
             )
             nbchan = int(ref["nbchan"])
+            assert isinstance(ref["events"], list)
+            assert isinstance(ref["chan_labels"], list)
+            assert len(ref["first_10_samples"]) == nbchan
             assert len(ref["channel_sum"]) == nbchan
             assert len(ref["channel_abs_sum"]) == nbchan
 

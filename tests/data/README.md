@@ -8,6 +8,8 @@ Apple Silicon macOS using:
 
 No `.mff` bundle, `.set` dataset, or exported recording is stored in this repository.
 
+Use a disposable copy for `MFF_TEST_DATA`. MATLAB can rewrite `info1.xml` and event XML files in the private bundles during import.
+
 ## Files
 
 - `public_mff_files.json`: manifest (file paths, byte sizes, SHA-256 digests) for the 7 public `.mff` folders under `EGI/` in `mne-tools/mne-testing-data` at tag `0.178`. Downloaded into a local cache at test time (`MFF_PUBLIC_DATA` or `~/.cache/eeglab_mffio/`).
@@ -22,4 +24,4 @@ latency difference. Cases 18 and 47 still need investigation.
 
 The round trip tests compare every printed line, including repeated lines,
 before checking the known export defects. A failure of the comparison itself
-cannot be excused by a known export defect. See issues #65 through #68.
+cannot be excused by a known export defect. See issues #65 through #68 and #71.

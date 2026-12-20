@@ -19,7 +19,6 @@ import pytest
 import eeglab_mffio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_EEGLAB_PATH = Path("/Users/arno/GitHub/core_eeg/eeglab")
 PUBLIC_MANIFEST_PATH = REPO_ROOT / "tests" / "data" / "public_mff_files.json"
 
 
@@ -49,7 +48,9 @@ class FileioRecord:
 
 def _eeglab_dir() -> Path | None:
     env_val = os.environ.get("EEGLAB_PATH")
-    candidate = Path(env_val) if env_val else DEFAULT_EEGLAB_PATH
+    if not env_val:
+        return None
+    candidate = Path(env_val).expanduser().resolve()
     if (candidate / "eeglab.m").is_file():
         return candidate
     return None
@@ -143,7 +144,7 @@ def _load_set_preserving_meta(
     eeg["filename"] = orig_filename
     eeg["filepath"] = orig_filepath
     eeg["saved"] = orig_saved
-    # The loader resets the time origin of a single averaged epoch.
+    # Both EEGLAB and EEGPrep treat one trial as continuous and reset xmin.
     eeg["xmin"], eeg["xmax"] = np.asarray(time_bounds, dtype=float).ravel()
     for index in np.asarray(empty_backup, dtype=int).ravel():
         event = eeg["event"][index - 1]

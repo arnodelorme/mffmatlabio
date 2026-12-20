@@ -93,7 +93,8 @@ function make_matlab_reference(publicEgiDir, outDir)
       ref.events = evList;
 
       nSamp = min(10, size(EEG.data, 2));
-      ref.first_10_samples = round_sig9(double(EEG.data(:, 1:nSamp, 1)));
+      % Cell arrays preserve the outer JSON array even with one channel.
+      ref.first_10_samples = num2cell(round_sig9(double(EEG.data(:, 1:nSamp, 1))), 2);
 
       nCh = size(EEG.data, 1);
       chSum = zeros(1, nCh);
@@ -103,8 +104,8 @@ function make_matlab_reference(publicEgiDir, outDir)
         chSum(iCh) = sum(vals);
         chAbsSum(iCh) = sum(abs(vals));
       end
-      ref.channel_sum = chSum;
-      ref.channel_abs_sum = chAbsSum;
+      ref.channel_sum = num2cell(chSum);
+      ref.channel_abs_sum = num2cell(chAbsSum);
     catch
       l = lasterror;
       ref.error = l.message;
@@ -113,7 +114,7 @@ function make_matlab_reference(publicEgiDir, outDir)
       rmdir(tmpCopy, 's');
     end
 
-    txt = encode_ref_json(ref);
+    txt = jsonencode(ref, 'PrettyPrint', true);
     outJson = fullfile(outDir, [stem '.json']);
     fid = fopen(outJson, 'w');
     if fid == -1
@@ -131,32 +132,4 @@ function out = round_sig9(vals)
   end
   strs = compose('%.9g', vals);
   out = reshape(str2double(strs), size(vals));
-end
-
-function txt = encode_ref_json(ref)
-  % Ensure length-1 cell/vector fields stay JSON arrays rather than scalars.
-  if isfield(ref, 'chan_labels') && iscell(ref.chan_labels) && isscalar(ref.chan_labels)
-    singleLabel = true;
-  else
-    singleLabel = false;
-  end
-  if isfield(ref, 'events') && iscell(ref.events) && isscalar(ref.events)
-    singleEvent = true;
-  else
-    singleEvent = false;
-  end
-  if isfield(ref, 'channel_sum') && isnumeric(ref.channel_sum) && isscalar(ref.channel_sum)
-    singleChan = true;
-  else
-    singleChan = false;
-  end
-
-  txt = jsonencode(ref, 'PrettyPrint', true);
-  if singleLabel || singleEvent || singleChan
-    % Post-process via Python or string sentinel if ever scalar; handled cleanly in Python loader too.
-    if singleLabel
-      lblJson = jsonencode(ref.chan_labels{1});
-      txt = strrep(txt, ['"chan_labels": ' lblJson], ['"chan_labels": [' lblJson ']']);
-    end
-  end
 end

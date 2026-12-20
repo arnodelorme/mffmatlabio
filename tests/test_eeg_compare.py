@@ -265,7 +265,7 @@ def test_matlab_parity_on_eeglab_sample_mff(
     """When MATLAB and EEGLAB's sample testmff.mff are present, verify exact line parity."""
     import os
 
-    eeglab_dir = Path(os.environ.get("EEGLAB_PATH", "/Users/arno/GitHub/core_eeg/eeglab"))
+    eeglab_dir = Path(os.environ["EEGLAB_PATH"]).expanduser().resolve()
     sample_mff = eeglab_dir / "sample_data" / "test_data" / "testmff.mff"
     if not sample_mff.is_dir():
         pytest.skip(f"EEGLAB sample MFF not found at {sample_mff}")
