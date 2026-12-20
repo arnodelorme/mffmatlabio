@@ -17,16 +17,42 @@ from tests.eeg_compare import (
     eeg_compare_lines,
     parse_matlab_compare_output,
 )
-from tests.mff_files import ALWAYS_EXPECTED, MFF_FILES, MffTestCase
+from tests.mff_files import ALWAYS_EXPECTED, AVERAGE, MFF_FILES, PNS_LOSS, TRACK, MffTestCase
+from tests.test_mff_files_list import DIARY_PATH, parse_baseline_diary
+
+
+@pytest.fixture(scope="session")
+def baseline():
+    return parse_baseline_diary(DIARY_PATH.read_text("utf-8"))
+
+
+class KnownExportDefect(AssertionError):
+    """Raised only after the parity checks have passed."""
+
+
+def roundtrip_case(case):
+    reasons = set(case.expected.values())
+    if TRACK in reasons:
+        reason = "#65: exported tracks share a name"
+    elif PNS_LOSS in reasons:
+        reason = "#68: auxiliary channel lost"
+    elif AVERAGE in reasons:
+        reason = "#66: single epoch loses its time origin"
+    else:
+        return case
+    return pytest.param(
+        case, marks=pytest.mark.xfail(strict=True, raises=KnownExportDefect, reason=reason)
+    )
 
 
 @pytest.mark.parametrize(
     "case",
-    MFF_FILES,
+    [roundtrip_case(c) for c in MFF_FILES],
     ids=[f"{c.index:02d}_{Path(c.file).name}" for c in MFF_FILES],
 )
 def test_mff_roundtrip(
     case: MffTestCase,
+    baseline,
     backend: Any,
     data_root: Path | None,
     tmp_path: Path,
@@ -64,7 +90,7 @@ def test_mff_roundtrip(
         expected_ok = (
             case.expected_error is not None
             and case.expected_error[0] == stage
-            and case.expected_error[1] in msg
+            and case.expected_error[1] == msg
         )
         status_label = (
             f"expected error ({stage})"
@@ -93,8 +119,8 @@ def test_mff_roundtrip(
         assert stage == exp_stage, (
             f"File #{case.index} ({case.file}) failed at stage {stage!r}, expected {exp_stage!r}: {msg}"
         )
-        assert exp_msg in msg, (
-            f"File #{case.index} ({case.file}) error {msg!r} did not contain {exp_msg!r}"
+        assert exp_msg == msg, (
+            f"File #{case.index} ({case.file}) error {msg!r} did not match {exp_msg!r}"
         )
         return
 
@@ -106,10 +132,17 @@ def test_mff_roundtrip(
     unexpected = [m for m in diff_messages if m not in expected_map]
     missing_expected = [m for m in expected_map if m not in diff_messages]
 
-    if not unexpected and not missing_expected and case.expected_error is None:
+    matlab_lines = parse_matlab_compare_output(matlab_txt, info_note=case.info)
+    python_lines = eeg_compare_lines(eeg1, eeg2)
+    diary_lines = baseline[case.index - 1]["lines"]
+    if backend.name == "matlab" and python_lines != matlab_lines:
+        expected_col = "NO (Python and MATLAB comparison lines differ)"
+    elif python_lines != diary_lines:
+        expected_col = "NO (comparison differs from the diary)"
+    elif not unexpected and not missing_expected and case.expected_error is None:
         reasons = sorted(set(case.expected.values()))
         if not reasons:
-            expected_col = "yes (setname only)"
+            expected_col = "yes (folder renamed)"
         elif case.unresolved:
             expected_col = "unresolved: " + "; ".join(reasons)
         else:
@@ -137,17 +170,14 @@ def test_mff_roundtrip(
 
     # 1. On the MATLAB backend, Python eeg_compare lines (OK lines included) must equal private/eeg_compare.m.
     if backend.name == "matlab":
-        matlab_lines = parse_matlab_compare_output(
-            matlab_txt,
-            include_ok=True,
-            info_note=case.info,
-        )
-        python_lines = eeg_compare_lines(eeg1, eeg2, include_ok=True)
         assert python_lines == matlab_lines, (
             f"eeg_compare parity mismatch on file #{case.index} ({case.file}):\n"
             f"  Python: {python_lines}\n"
             f"  MATLAB: {matlab_lines}"
         )
+
+    # Keep ordering and repeated lines, including the event and epoch field warnings.
+    assert python_lines == diary_lines
 
     # 2. Differences must match ALWAYS_EXPECTED + case.expected exactly.
     assert not unexpected and not missing_expected, (
@@ -156,3 +186,13 @@ def test_mff_roundtrip(
         f"  missing expected diffs: {missing_expected}\n"
         f"  details: {[(d.message, d.detail) for d in diffs]}"
     )
+
+    # Check the defect separately, after every parity assertion has passed.
+    if TRACK in case.expected.values() and any(
+        line.startswith('Event fields "name" ') for line in diff_messages
+    ):
+        raise KnownExportDefect("MFF event track names changed during export (#65)")
+    if AVERAGE in case.expected.values() and eeg1["xmin"] != eeg2["xmin"]:
+        raise KnownExportDefect("Single epoch time origin changed (#66)")
+    if PNS_LOSS in case.expected.values() and eeg1["nbchan"] != eeg2["nbchan"]:
+        raise KnownExportDefect("Auxiliary channel lost (#68)")

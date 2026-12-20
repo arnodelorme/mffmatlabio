@@ -133,6 +133,8 @@ def _load_set_preserving_meta(
     orig_filepath: str,
     orig_saved: str,
     empty_backup: Any,
+    time_bounds: Any,
+    epoch_backup: str,
 ) -> dict[str, Any]:
     import eegprep
     import numpy as np
@@ -141,10 +143,16 @@ def _load_set_preserving_meta(
     eeg["filename"] = orig_filename
     eeg["filepath"] = orig_filepath
     eeg["saved"] = orig_saved
+    # The loader resets the time origin of a single averaged epoch.
+    eeg["xmin"], eeg["xmax"] = np.asarray(time_bounds, dtype=float).ravel()
     for index in np.asarray(empty_backup, dtype=int).ravel():
         event = eeg["event"][index - 1]
         assert np.size(event["mffkeysbackup"]) == 0
         event["mffkeysbackup"] = np.empty((0, 0))
+    if epoch_backup:
+        rows = json.loads(epoch_backup)
+        for epoch, row in zip(eeg["epoch"], rows, strict=True):
+            epoch["eventmffkeysbackup"] = row
     return eeg
 
 
@@ -168,9 +176,9 @@ class MatlabBackend:
         )
         with tempfile.TemporaryDirectory(prefix="mff_xfer_") as tmp_dir:
             set_path = Path(tmp_dir) / "xfer.set"
-            orig_fn, orig_fp, orig_saved, empty_backup = self.eng.eval(
+            orig_fn, orig_fp, orig_saved, empty_backup, bounds, epoch_backup = self.eng.eval(
                 f"mfftest_save_set({var_name}, {_matlab_quote(str(set_path))})",
-                nargout=4,
+                nargout=6,
             )
             eeg = _load_set_preserving_meta(
                 set_path,
@@ -178,6 +186,8 @@ class MatlabBackend:
                 str(orig_fp),
                 str(orig_saved),
                 empty_backup,
+                bounds,
+                epoch_backup,
             )
         self._dataset_vars[id(eeg)] = (eeg, var_name)
         return eeg
@@ -223,6 +233,8 @@ class MatlabBackend:
                     str(meta_a[1]),
                     str(meta_a[2]),
                     meta_a[3],
+                    meta_a[4],
+                    meta_a[5],
                 )
                 eeg2 = _load_set_preserving_meta(
                     set_b,
@@ -230,6 +242,8 @@ class MatlabBackend:
                     str(meta_b[1]),
                     str(meta_b[2]),
                     meta_b[3],
+                    meta_b[4],
+                    meta_b[5],
                 )
             finally:
                 set_a.unlink(missing_ok=True)

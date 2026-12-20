@@ -1,4 +1,4 @@
-function [origFilename, origFilepath, origSaved, emptyBackup] = mfftest_save_set(EEG, setPath)
+function [origFilename, origFilepath, origSaved, emptyBackup, timeBounds, epochBackup] = mfftest_save_set(EEG, setPath)
 % Save an EEGLAB dataset structure directly to a MAT file without pop_saveset.
 % Uses MAT v7 below 2 GiB and MAT v7.3 at or above 2 GiB.
 
@@ -26,6 +26,20 @@ function [origFilename, origFilepath, origSaved, emptyBackup] = mfftest_save_set
     emptyBackup = find(cellfun(@(v) isequal(v, []), values));
   end
 
+  % EEGPrep also rebuilds nested epoch cells. Preserve the original row
+  % of backup strings per epoch, before the loader converts those cells.
+  epochBackup = '';
+  if isfield(EEG.epoch, 'eventmffkeysbackup')
+    rows = {EEG.epoch.eventmffkeysbackup};
+    for i = 1:numel(rows)
+      if iscell(rows{i})
+        rows{i}(cellfun(@(v) isequal(v, []), rows{i})) = {''};
+      end
+    end
+    epochBackup = jsonencode(rows);
+  end
+
+  timeBounds = [EEG.xmin EEG.xmax];
   info = whos('EEG');
   if info.bytes >= 2 * 1024^3
     save(setPath, '-struct', 'EEG', '-v7.3');

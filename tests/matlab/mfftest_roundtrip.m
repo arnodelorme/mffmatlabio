@@ -52,11 +52,11 @@ function [stage, msg, txt, metaA, metaB] = mfftest_roundtrip(inFile, outFile, se
   clear cleanupObj;
 
   if nargin >= 3 && ~isempty(setA)
-    [fnA, fpA, svA, emptyA] = mfftest_save_set(EEG, setA);
-    metaA = {fnA, fpA, svA, emptyA};
+    [fnA, fpA, svA, emptyA, boundsA, epochA] = mfftest_save_set(EEG, setA);
+    metaA = {fnA, fpA, svA, emptyA, boundsA, epochA};
   end
   if nargin >= 4 && ~isempty(setB)
-    [fnB, fpB, svB, emptyB] = mfftest_save_set(EEG2, setB);
-    metaB = {fnB, fpB, svB, emptyB};
+    [fnB, fpB, svB, emptyB, boundsB, epochB] = mfftest_save_set(EEG2, setB);
+    metaB = {fnB, fpB, svB, emptyB, boundsB, epochB};
   end
 end
