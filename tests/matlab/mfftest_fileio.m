@@ -71,7 +71,11 @@ function [ok, msg, txt] = mfftest_fileio(target, inFile, outFile)
     error('Unknown fileio target: %s', target);
   end
 
-  txt = evalc('eeg_compare(EEG, EEG2);');
+  try
+    txt = evalc('eeg_compare(EEG, EEG2);');
+    ok = true;
+  catch err
+    msg = err.message;
+  end
   close all;
-  ok = true;
 end
