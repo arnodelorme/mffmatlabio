@@ -134,6 +134,12 @@ def matlab_isequal(a: Any, b: Any) -> bool:
     if isinstance(a, str) or isinstance(b, str):
         return False
 
+    # MAT readers return empty character arrays as Unicode ndarrays. As in
+    # isequal('', []), the element class may differ but the shape must match.
+    if isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and a.size == b.size == 0:
+        if a.dtype.kind in "USbiufc" and b.dtype.kind in "USbiufc":
+            return a.shape == b.shape
+
     # Lists / tuples / object arrays (MATLAB struct arrays or cell arrays)
     if _is_sequence_container(a) or _is_sequence_container(b):
         if not (_is_sequence_container(a) and _is_sequence_container(b)):

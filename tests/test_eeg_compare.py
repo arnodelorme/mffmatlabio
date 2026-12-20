@@ -93,6 +93,8 @@ def test_nan_in_field_is_not_equal() -> None:
 
 
 def test_empty_shapes_count_in_isequal() -> None:
+    assert matlab_isequal(np.array([], dtype="U1"), np.array([], dtype=float))
+    assert not matlab_isequal(np.empty((1, 0), dtype="U1"), np.empty((0, 0)))
     assert matlab_isequal(np.empty((0, 0)), np.empty((0, 0)))
     assert not matlab_isequal(np.empty((0, 0)), np.empty((1, 0)))
     assert not matlab_isequal(np.empty((0, 1)), np.empty((1, 0)))

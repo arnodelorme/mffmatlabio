@@ -132,13 +132,19 @@ def _load_set_preserving_meta(
     orig_filename: str,
     orig_filepath: str,
     orig_saved: str,
+    empty_backup: Any,
 ) -> dict[str, Any]:
     import eegprep
+    import numpy as np
 
     eeg = eegprep.pop_loadset(str(set_path))
     eeg["filename"] = orig_filename
     eeg["filepath"] = orig_filepath
     eeg["saved"] = orig_saved
+    for index in np.asarray(empty_backup, dtype=int).ravel():
+        event = eeg["event"][index - 1]
+        assert np.size(event["mffkeysbackup"]) == 0
+        event["mffkeysbackup"] = np.empty((0, 0))
     return eeg
 
 
@@ -162,15 +168,16 @@ class MatlabBackend:
         )
         with tempfile.TemporaryDirectory(prefix="mff_xfer_") as tmp_dir:
             set_path = Path(tmp_dir) / "xfer.set"
-            orig_fn, orig_fp, orig_saved = self.eng.eval(
+            orig_fn, orig_fp, orig_saved, empty_backup = self.eng.eval(
                 f"mfftest_save_set({var_name}, {_matlab_quote(str(set_path))})",
-                nargout=3,
+                nargout=4,
             )
             eeg = _load_set_preserving_meta(
                 set_path,
                 str(orig_fn),
                 str(orig_fp),
                 str(orig_saved),
+                empty_backup,
             )
         self._dataset_vars[id(eeg)] = (eeg, var_name)
         return eeg
@@ -215,12 +222,14 @@ class MatlabBackend:
                     str(meta_a[0]),
                     str(meta_a[1]),
                     str(meta_a[2]),
+                    meta_a[3],
                 )
                 eeg2 = _load_set_preserving_meta(
                     set_b,
                     str(meta_b[0]),
                     str(meta_b[1]),
                     str(meta_b[2]),
+                    meta_b[3],
                 )
             finally:
                 set_a.unlink(missing_ok=True)
