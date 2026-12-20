@@ -193,6 +193,18 @@ def test_event_latency_field_and_count_differences() -> None:
     ]
 
 
+def test_event_percentage_rounding() -> None:
+    # MATLAB R2025b fprintf('%2.1f', 100 / 16) prints 6.2.
+    first = _base_eeg()
+    first["event"] = [dict(first["event"][0]) for _ in range(16)]
+    second = deepcopy(first)
+    second["event"][0]["type"] = "other"
+    assert eeg_compare_lines(first, second, include_ok=False) == [
+        "Field event differs",
+        'Event fields "type" are NOT OK (6.2 % of them)',
+    ]
+
+
 def test_epoch_differences() -> None:
     eeg1 = _base_eeg()
     eeg1["trials"] = 2

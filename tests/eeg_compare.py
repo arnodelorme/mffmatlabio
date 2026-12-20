@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
 from typing import Any
 
@@ -66,7 +65,7 @@ def parse_matlab_compare_output(
 ) -> list[str]:
     """Clean ``evalc('eeg_compare(EEG, EEG2);')`` or diary output to canonical lines.
 
-    Strips MATLAB warning blocks (``Warning: ...`` / ``[Warning: ...]``),
+    Strips MATLAB warning blocks (``Warning: ...`` / ``[\x08Warning: ...]\x08``),
     `` ******** (see plot)``, blank lines, and optional ``info`` note lines.
     """
     ok_lines = {
@@ -80,7 +79,7 @@ def parse_matlab_compare_output(
     in_bracket_warning = False
     for raw_line in txt.splitlines():
         line = raw_line
-        if "\x08" in line:
+        if in_bracket_warning or "\x08" in line:
             # MATLAB diary/evalc wraps warnings in [\bWarning: ...]\b
             if "[\x08Warning:" in line:
                 in_bracket_warning = True
@@ -153,8 +152,6 @@ def matlab_isequal(a: Any, b: Any) -> bool:
             return False
         if arr_a.size == 0:
             return True
-        if _has_nan(arr_a) or _has_nan(arr_b):
-            return False
         return bool(np.array_equal(arr_a, arr_b))
 
     return bool(a == b)
@@ -216,15 +213,7 @@ def _compare_str_and_array(text: str, other: Any) -> bool:
         return False
     if shape not in {(len(codepoints),), (1, len(codepoints)), (1, 1) if len(codepoints) == 1 else ()}:
         return False
-    if _has_nan(arr):
-        return False
     return bool(np.array_equal(codepoints, arr.reshape(-1)))
-
-
-def _has_nan(arr: np.ndarray) -> bool:
-    if arr.dtype.kind in "fc":
-        return bool(np.isnan(arr).any())
-    return False
 
 
 def _compare_all(eeg1: dict[str, Any], eeg2: dict[str, Any]) -> list[CompareLine]:
@@ -595,20 +584,12 @@ def _to_float(value: Any) -> float:
 
 
 def _matlab_fixed(value: float, decimals: int) -> str:
-    """Format a float like MATLAB ``%1.<decimals>f`` (half away from zero)."""
+    """Format a float like MATLAB ``%1.<decimals>f``."""
     if math.isnan(value):
         return "NaN"
     if math.isinf(value):
         return "-Inf" if value < 0 else "Inf"
-    quant = Decimal("1").scaleb(-decimals)
-    try:
-        rounded = Decimal(f"{value:.15g}").quantize(quant, rounding=ROUND_HALF_UP)
-        # Avoid "-0.000000" when rounded value is zero and positive/negative tiny
-        if rounded == 0 and not math.copysign(1.0, value) < 0:
-            rounded = Decimal(0).quantize(quant)
-        return f"{rounded:f}"
-    except InvalidOperation:
-        return f"{value:.{decimals}f}"
+    return f"{value:.{decimals}f}"
 
 
 def _field_diff_detail(field: str, v1: Any, v2: Any) -> str:

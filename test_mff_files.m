@@ -179,7 +179,7 @@ for iFile = 1:length(datasetsToLoad)
                 EEG = pop_runica(EEG, 'pca', 5);
                 EEG = pop_subcomp(EEG, 1);
             end
-            
+
             mff_export(EEG, outputFile);
             EEG2 = mff_import(outputFile);
         catch
