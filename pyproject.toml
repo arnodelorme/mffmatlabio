@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eeglab_mffio"
+version = "5.1"
+description = "Import and export Magstim/EGI MFF data files in EEGPrep (Python version of the EEGLAB mffmatlabio plugin)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE.txt"]
+authors = [{ name = "Arnaud Delorme", email = "eeglab@sccn.ucsd.edu" }]
+dependencies = [
+  "eegprep>=0.6.0",
+  "numpy",
+  "defusedxml",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/arnodelorme/mffmatlabio"
+
+# The MATLAB plugin sits at the root of this repository: name the Python package explicitly.
+[tool.setuptools]
+packages = ["eeglab_mffio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "fileio: FieldTrip File-IO tests run in MATLAB",
+]

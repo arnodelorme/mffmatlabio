@@ -1,0 +1,6 @@
+{
+  "mff_name": "test_egi_pns_bug.mff",
+  "matlab_version": "25.2.0.3055257 (R2025b) Update 2",
+  "plugin_version": "5.1",
+  "error": "Error using reshape\nNumber of elements must not change. Use [] as one of the size inputs to automatically calculate the appropriate size for that dimension."
+}

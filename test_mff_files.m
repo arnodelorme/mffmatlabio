@@ -16,7 +16,13 @@
 % along with mffmatlabio.  If not, see <https://www.gnu.org/licenses/>.
 
 clear
-if ispc
+if ~isempty(getenv('MFF_TEST_DATA'))
+    baseFolder = getenv('MFF_TEST_DATA');
+    outputFolder = fullfile(tempdir, 'mffmatlabio_test');
+    if ~exist(fullfile(outputFolder, 'mffmatlabio'), 'dir')
+        mkdir(fullfile(outputFolder, 'mffmatlabio'));
+    end
+elseif ispc
     baseFolder = 'z:/data/magstim';
     outputFolder = '';
     error('Change folders');
@@ -165,16 +171,21 @@ for iFile = 1:length(datasetsToLoad)
     elseif strcmpi(testtarget, 'eeglab')
 
         % test EEGLAB import/export
-        EEG = mff_import(fullfile(baseFolder, inputFilenames(iFile).file));
-    
-        if removeICA
-            EEG = pop_eegfiltnew(EEG, [],1,826,1,[],0);
-            EEG = pop_runica(EEG, 'pca', 5);
-            EEG = pop_subcomp(EEG, 1);
-        end
+        try
+            EEG = mff_import(fullfile(baseFolder, inputFilenames(iFile).file));
         
-        mff_export(EEG, outputFile);
-        EEG2 = mff_import(outputFile);
+            if removeICA
+                EEG = pop_eegfiltnew(EEG, [],1,826,1,[],0);
+                EEG = pop_runica(EEG, 'pca', 5);
+                EEG = pop_subcomp(EEG, 1);
+            end
+            
+            mff_export(EEG, outputFile);
+            EEG2 = mff_import(outputFile);
+        catch
+            l = lasterror;
+            errorMsg = l.message;
+        end
         
     else
         
