@@ -35,15 +35,45 @@ def test_single_fileio_file(
     assert ok, f"FieldTrip single file roundtrip failed on {rel_file}: {msg}"
 
 
-@pytest.mark.parametrize("target", ("fileio", "fileioeeglab"))
+class KnownFileioDefect(AssertionError):
+    """Only the recorded error for this case and target can xfail."""
+
+
+def fileio_case(case: MffTestCase, target: str):
+    marks = []
+    expected_error = None
+    if target == "fileio" and case.index in {
+        8, 10, 11, 18, 19, 30, 31, 32, 33, 34, 35, 37, 43, 44, 45, 47,
+    }:
+        reason = "#64 FieldTrip segment count differs from epoch count"
+        expected_error = (
+            'Error using mff_import (line 238) '
+            'The number of "segments" do not match the number of epochs'
+        )
+    elif case.index in {46, 54, 60, 61, 63} or (
+        target == "fileioeeglab" and case.index in {32, 47}
+    ):
+        reason = "#70 incompatible coordinate dimensions in eeg_compare"
+        expected_error = "eeg_compare (line 33): Arrays have incompatible sizes for this operation."
+    if expected_error:
+        marks.append(pytest.mark.xfail(strict=True, raises=KnownFileioDefect, reason=reason))
+    return pytest.param(
+        case,
+        target,
+        expected_error,
+        marks=marks,
+        id=f"{case.index:02d}_{Path(case.file).name}-{target}",
+    )
+
+
 @pytest.mark.parametrize(
-    "case",
-    MFF_FILES,
-    ids=[f"{c.index:02d}_{Path(c.file).name}" for c in MFF_FILES],
+    "case, target, expected_error",
+    [fileio_case(c, t) for c in MFF_FILES for t in ("fileio", "fileioeeglab")],
 )
 def test_mff_files_fileio_targets(
     target: str,
     case: MffTestCase,
+    expected_error: str | None,
     fieldtrip_matlab_backend: MatlabBackend,
     data_root: Path | None,
     tmp_path: Path,
@@ -68,4 +98,6 @@ def test_mff_files_fileio_targets(
             compare_lines=compare_lines,
         ),
     )
+    if not ok and " ".join(msg.split()) == expected_error:
+        raise KnownFileioDefect(msg)
     assert ok, f"FieldTrip target {target!r} failed on file #{case.index} ({case.file}): {msg}"

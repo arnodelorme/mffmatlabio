@@ -76,6 +76,9 @@ function [ok, msg, txt] = mfftest_fileio(target, inFile, outFile)
     ok = true;
   catch err
     msg = err.message;
+    if ~isempty(err.stack)
+      msg = sprintf('%s (line %d): %s', err.stack(1).name, err.stack(1).line, msg);
+    end
   end
   close all;
 end
