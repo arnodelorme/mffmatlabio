@@ -42,6 +42,12 @@
 
 # Revision history
 ----------------
+Version 5.1
+- Apply the GCAL gain calibration of info1.xml/info2.xml to EEG.data. It was
+  applied to a discarded copy since 2019, so imported data was not calibrated
+  (per channel amplitude error usually below 1%, up to about 2%). Data imported
+  with earlier versions differ by the GCAL factor of each channel (issue #59)
+
 Version 5.0
 - Fix event latency with segmented data files
 - Add aditional checks for epoch limits
