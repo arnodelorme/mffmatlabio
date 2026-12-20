@@ -58,8 +58,9 @@ function [ok, msg, txt] = mfftest_fileio(target, inFile, outFile)
     try
       ft_write_data(outFile, dat, 'header', hdr, 'event', event, 'dataformat', 'mff');
       hdr2 = ft_read_header(outFile, 'headerformat', 'egi_mff_v3');
-      event2 = ft_read_event(outFile, 'eventformat', 'egi_mff_v3', 'header', hdr2);
-      dat2 = ft_read_data(outFile, 'dataformat', 'egi_mff_v3', 'header', hdr2);
+      % The MATLAB script passes the original header to both readers.
+      event2 = ft_read_event(outFile, 'eventformat', 'egi_mff_v3', 'header', hdr);
+      dat2 = ft_read_data(outFile, 'dataformat', 'egi_mff_v3', 'header', hdr);
       EEG2 = pop_fileio2(hdr2, dat2, event2);
     catch
       l = lasterror;

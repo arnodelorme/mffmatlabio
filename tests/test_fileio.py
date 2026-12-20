@@ -53,7 +53,7 @@ def test_mff_files_fileio_targets(
     out_path = tmp_path / f"{target}_{case.index}.mff"
     ok, msg, txt = fieldtrip_matlab_backend.run_fileio(target, in_path, out_path)
     compare_lines = (
-        parse_matlab_compare_output(txt, include_ok=False, info_note=case.info)
+        parse_matlab_compare_output(txt, include_ok=True, info_note=case.info)
         if ok
         else []
     )

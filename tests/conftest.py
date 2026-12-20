@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import eegprep
 import pytest
 
 import eeglab_mffio
@@ -58,11 +56,13 @@ def _eeglab_dir() -> Path | None:
 
 
 def _matlab_available() -> bool:
-    if importlib.util.find_spec("matlab") is None:
+    if _eeglab_dir() is None:
         return False
-    if importlib.util.find_spec("matlab.engine") is None:
+    try:
+        import matlab.engine
+    except (ImportError, OSError):
         return False
-    return _eeglab_dir() is not None
+    return True
 
 
 def _python_backend_available() -> bool:
@@ -133,11 +133,12 @@ def _load_set_preserving_meta(
     orig_filepath: str,
     orig_saved: str,
 ) -> dict[str, Any]:
+    import eegprep
+
     eeg = eegprep.pop_loadset(str(set_path))
     eeg["filename"] = orig_filename
     eeg["filepath"] = orig_filepath
-    if orig_saved != "":
-        eeg["saved"] = orig_saved
+    eeg["saved"] = orig_saved
     return eeg
 
 
@@ -149,7 +150,7 @@ class MatlabBackend:
     def __init__(self, engine: Any) -> None:
         self.eng = engine
         self._counter = 0
-        self._dataset_vars: dict[int, str] = {}
+        self._dataset_vars: dict[int, tuple[dict[str, Any], str]] = {}
 
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
         self._counter += 1
@@ -171,16 +172,17 @@ class MatlabBackend:
                 str(orig_fp),
                 str(orig_saved),
             )
-        self._dataset_vars[id(eeg)] = var_name
+        self._dataset_vars[id(eeg)] = (eeg, var_name)
         return eeg
 
     def mff_export(self, eeg: dict[str, Any], path: str | os.PathLike[str]) -> None:
-        var_name = self._dataset_vars.get(id(eeg))
-        if var_name is None:
+        dataset = self._dataset_vars.get(id(eeg))
+        if dataset is None:
             raise NotImplementedError(
                 "MatlabBackend.mff_export requires a dataset returned by MatlabBackend.mff_import "
                 "(exporting arbitrary Python dictionaries is phase 2)."
             )
+        _, var_name = dataset
         out_path = Path(path).resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         self.eng.eval(
@@ -239,9 +241,8 @@ class MatlabBackend:
         return bool(found.strip())
 
     def clear_workspace_datasets(self) -> None:
-        if self._dataset_vars:
-            self.eng.eval("clear mff_eeg_*;", nargout=0)
-            self._dataset_vars.clear()
+        self.eng.eval("clear mff_eeg_*;", nargout=0)
+        self._dataset_vars.clear()
 
 
 class PythonBackend:
