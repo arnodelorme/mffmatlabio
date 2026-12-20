@@ -122,20 +122,22 @@ if exist('eeg_checkset.m', 'file') && exist('eeglab_options.m', 'file')
     EEG = eeg_checkset(EEG);
 end
 
-% scale signal with calibration values if necessary
+% scale signal with calibration values (GCAL) if necessary
+% (applied to EEG.data: scaling floatData had no effect since EEG.data was
+% already copied from it, issue #59)
 disp('Make sure you to use the MFF ressource path name not the relative path (crash often related to that issue) ******');
 info1 = mff_importinfon(mffFile, 1);
 info2 = mff_importinfon(mffFile, 2);
 if isfield(info1, 'calibration')
     disp('Calibrating data...');
     for iChan = 1:length(info1.calibration)
-        floatData(iChan,:,:) = floatData(iChan,:,:)*info1.calibration(iChan);
+        EEG.data(iChan,:,:) = EEG.data(iChan,:,:)*info1.calibration(iChan);
     end
 end
 if isfield(info2, 'calibration')
     disp('Calibrating data...');
     for iChan = 1:length(info2.calibration)
-        floatData(end-length(info2.calibration)+iChan,:,:) = floatData(end-length(info2.calibration)+iChan,:,:)*info2.calibration(iChan);
+        EEG.data(end-length(info2.calibration)+iChan,:,:) = EEG.data(end-length(info2.calibration)+iChan,:,:)*info2.calibration(iChan);
     end
 end
 info1.calibration = [];
