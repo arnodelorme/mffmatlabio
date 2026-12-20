@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from tests.conftest import (
@@ -15,9 +16,20 @@ from tests.conftest import (
 from tests.eeg_compare import (
     eeg_compare,
     eeg_compare_lines,
+    matlab_isequal,
     parse_matlab_compare_output,
 )
-from tests.mff_files import ALWAYS_EXPECTED, AVERAGE, MFF_FILES, PNS_LOSS, TRACK, MffTestCase
+from tests.mff_files import (
+    ALWAYS_EXPECTED,
+    AVERAGE,
+    CLOCK,
+    MFF_FILES,
+    PNS_LOSS,
+    REFERENCE_TYPE,
+    RELATIVE,
+    TRACK,
+    MffTestCase,
+)
 from tests.test_mff_files_list import DIARY_PATH, parse_baseline_diary
 
 
@@ -30,19 +42,62 @@ class KnownExportDefect(AssertionError):
     """Raised only after the parity checks have passed."""
 
 
-def roundtrip_case(case):
+def export_defects(case: MffTestCase) -> list[str]:
     reasons = set(case.expected.values())
+    defects = []
     if TRACK in reasons:
-        reason = "#65: exported tracks share a name"
-    elif PNS_LOSS in reasons:
-        reason = "#68: auxiliary channel lost"
-    elif AVERAGE in reasons:
-        reason = "#66: single epoch loses its time origin"
-    else:
+        defects.append("#65 exported tracks share a name")
+    if AVERAGE in reasons:
+        defects.append("#66 single epoch loses its time origin")
+    if RELATIVE in reasons or CLOCK in reasons:
+        defects.append("#67 event timing metadata lost")
+    if PNS_LOSS in reasons:
+        defects.append("#68 auxiliary channel lost")
+    if case.etc.get("layout") == REFERENCE_TYPE:
+        defects.append("#71 reference sensor type lost")
+    return defects
+
+
+def roundtrip_case(case):
+    defects = export_defects(case)
+    if not defects:
         return case
     return pytest.param(
-        case, marks=pytest.mark.xfail(strict=True, raises=KnownExportDefect, reason=reason)
+        case,
+        marks=pytest.mark.xfail(
+            strict=True, raises=KnownExportDefect, reason=", ".join(defects)
+        ),
     )
+
+
+def check_export_defects(case, eeg1, eeg2, diff_messages):
+    """Check every expected symptom before allowing a strict xfail."""
+    reasons = set(case.expected.values())
+    if TRACK in reasons:
+        assert any(line.startswith('Event fields "name" ') for line in diff_messages)
+    if AVERAGE in reasons:
+        assert eeg1["xmin"] != eeg2["xmin"]
+    if PNS_LOSS in reasons:
+        assert eeg1["nbchan"] == eeg2["nbchan"] + 1
+    if RELATIVE in reasons:
+        assert any(np.any(ev["relativebegintime"]) for ev in eeg1["event"])
+        assert not any(np.any(ev["relativebegintime"]) for ev in eeg2["event"])
+    if CLOCK in reasons:
+        assert any(np.size(ev["clockstarttime"]) for ev in eeg1["event"])
+        assert all("clockstarttime" not in ev for ev in eeg2["event"])
+    if case.etc.get("layout") == REFERENCE_TYPE:
+        before, after = (eeg["etc"]["layout"] for eeg in (eeg1, eeg2))
+        assert matlab_isequal({**before, "sensors": after["sensors"]}, after)
+        changes = []
+        for old, new in zip(before["sensors"], after["sensors"], strict=True):
+            assert matlab_isequal({**old, "type": new["type"]}, new)
+            if old["type"] != new["type"]:
+                changes.append((old["type"], new["type"]))
+        assert changes == [(1, 0)]
+
+    defects = export_defects(case)
+    if defects:
+        raise KnownExportDefect(", ".join(defects))
 
 
 @pytest.mark.parametrize(
@@ -132,6 +187,11 @@ def test_mff_roundtrip(
     unexpected = [m for m in diff_messages if m not in expected_map]
     missing_expected = [m for m in expected_map if m not in diff_messages]
 
+    before, after = eeg1["etc"], eeg2["etc"]
+    etc_keys = {
+        key for key in before.keys() | after.keys()
+        if key not in before or key not in after or not matlab_isequal(before[key], after[key])
+    }
     matlab_lines = parse_matlab_compare_output(matlab_txt, info_note=case.info)
     python_lines = eeg_compare_lines(eeg1, eeg2)
     diary_lines = baseline[case.index - 1]["lines"]
@@ -139,6 +199,8 @@ def test_mff_roundtrip(
         expected_col = "NO (Python and MATLAB comparison lines differ)"
     elif python_lines != diary_lines:
         expected_col = "NO (comparison differs from the diary)"
+    elif etc_keys != set(case.etc):
+        expected_col = f"NO (changed etc keys: {sorted(etc_keys)})"
     elif not unexpected and not missing_expected and case.expected_error is None:
         reasons = sorted(set(case.expected.values()))
         if not reasons:
@@ -187,12 +249,5 @@ def test_mff_roundtrip(
         f"  details: {[(d.message, d.detail) for d in diffs]}"
     )
 
-    # Check the defect separately, after every parity assertion has passed.
-    if TRACK in case.expected.values() and any(
-        line.startswith('Event fields "name" ') for line in diff_messages
-    ):
-        raise KnownExportDefect("MFF event track names changed during export (#65)")
-    if AVERAGE in case.expected.values() and eeg1["xmin"] != eeg2["xmin"]:
-        raise KnownExportDefect("Single epoch time origin changed (#66)")
-    if PNS_LOSS in case.expected.values() and eeg1["nbchan"] != eeg2["nbchan"]:
-        raise KnownExportDefect("Auxiliary channel lost (#68)")
+    assert etc_keys == set(case.etc)
+    check_export_defects(case, eeg1, eeg2, diff_messages)

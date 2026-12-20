@@ -4,6 +4,7 @@ Each entry keeps:
 - ``index``: 1-based file number in ``test_mff_files.m`` (1..63, duplicate kept)
 - ``file``: path relative to ``MFF_TEST_DATA`` (all start with ``MFF_Files/``)
 - ``info``: the ``inputFilenames(i).info`` string in ``test_mff_files.m``, or ``None``
+- ``etc``: changed EEG.etc keys and their measured causes
 - ``expected``: mapping ``{exact_eeg_compare_line: stated_reason}`` beyond ``ALWAYS_EXPECTED``
 - ``expected_error``: ``(stage, message)`` when MATLAB fails on the file, or ``None``
 """
@@ -35,7 +36,11 @@ LATENCY_NOTE = 'Latency differences have been verified'
 GAPS = 'unresolved: File with categories and also missing data portions - cannot be properly handled by EEGLAB'
 REFERENCE_NOTE = 'Differences checked and OK - reference renamed for some reason'
 SENSOR = "Export fills empty sensor names and rewrites coordinates and fiducials"
-LAYOUT = "The exported sensor layout changes, including originalLayout or coordinate precision"
+REFERENCE_TYPE = "Export changes the reference sensor type from 1 to 0 (#71)"
+LAYOUT = {"layout": REFERENCE_TYPE}
+VERSION_0 = {"mffversion": "Export converts MFF version 0 to 3"}
+VERSION_1 = {"mffversion": "Export converts MFF version 1 to 3"}
+RECORDING_TIME = {"recordingtime": "Export rounds the recording start time"}
 TRACK = "Export reuses the first event track name (#65)"
 TIME = "Event times are reconstructed from sample latencies and the recording start"
 RELATIVE = "Export drops nonzero relativeBeginTime (#67)"
@@ -52,7 +57,6 @@ CHANNELS = {
     "Field urchanlocs differs": SENSOR,
     "Field chaninfo differs": SENSOR,
 }
-CHANNELS_LAYOUT = {**CHANNELS, "Field etc differs": LAYOUT}
 
 
 @dataclass(frozen=True)
@@ -62,39 +66,49 @@ class MffTestCase:
     index: int
     file: str
     info: str | None = None
-    expected: dict[str, str] = field(default_factory=dict)
+    differences: dict[str, str] = field(default_factory=dict)
+    etc: dict[str, str] = field(default_factory=dict)
     expected_error: tuple[str, str] | None = None
     unresolved: bool = False
 
+    @property
+    def expected(self) -> dict[str, str]:
+        if not self.etc:
+            return self.differences
+        reason = ", ".join(f"{key}: {cause}" for key, cause in self.etc.items())
+        return {**self.differences, "Field etc differs": reason}
+
 
 MFF_FILES: tuple[MffTestCase, ...] = (
-    MffTestCase(1, "MFF_Files/Bugs/RHYM_MFF_issue19/AA_1756.mff", expected=CHANNELS_LAYOUT),
-    MffTestCase(2, "MFF_Files/Bugs/RHYM_MFF_issue19/AA_1845.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(1, "MFF_Files/Bugs/RHYM_MFF_issue19/AA_1756.mff", etc=LAYOUT, differences=CHANNELS),
+    MffTestCase(2, "MFF_Files/Bugs/RHYM_MFF_issue19/AA_1845.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         3,
         "MFF_Files/Unprocessed Continuous/32 channels/NIA_333ms_HCGSN32_test01.mff",
-        expected=CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences=CHANNELS,
     ),
     MffTestCase(
         4,
         "MFF_Files/Unprocessed Continuous/128 channels/GNG2_002_1v_cln.nsf.mff",
-        expected={'Field etc differs': LAYOUT},
+        etc=LAYOUT,
     ),
-    MffTestCase(5, "MFF_Files/Unprocessed Continuous/256 channels/VTD_993.1.ses.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(5, "MFF_Files/Unprocessed Continuous/256 channels/VTD_993.1.ses.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         6,
         "MFF_Files/Unprocessed Continuous/64 channels/NIA_333msHCGSN64_test01.mff",
-        expected=CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences=CHANNELS,
     ),
-    MffTestCase(7, "MFF_Files/Continuous with Video/ZZ2_018 0416 2110.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(7, "MFF_Files/Continuous with Video/ZZ2_018 0416 2110.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         8,
         "MFF_Files/Grand Average Multiple Subjects/GNG_F_Day_1_GAve.mff",
         info="Differences in begintime have been verified and are OK (begintime diff less than 10 microsec)",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field event differs': BEGIN_NOTE,
             'Field epoch differs': BEGIN_NOTE,
-            'Field etc differs': "Layout and recording time changed during timestamp conversion and export",
             'Event fields "begintime" are NOT OK (80.0 % of them)': BEGIN_NOTE,
             'Event fields "name" are NOT OK (40.0 % of them)': TRACK,
             'Event latency (80.0 %) are not OK (abs diff of these is 0.0010 samples)': BEGIN_NOTE,
@@ -106,8 +120,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         9,
         "MFF_Files/Individual Averaging multiple categories/LLL_01.1_T108_0691.ave.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': TRACK,
             'Field epoch differs': TRACK,
             'Event fields "name" are NOT OK (25.0 % of them)': TRACK,
@@ -118,10 +133,10 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         10,
         "MFF_Files/Individual Averaging multiple subjects/GNG_F_Day_1_Combined_blc_ref.mff",
         info="Differences in begintime have been verified and are OK (begintime diff less than 10 microsec)",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field event differs': BEGIN_NOTE,
             'Field epoch differs': BEGIN_NOTE,
-            'Field etc differs': "Layout and recording time changed during timestamp conversion and export",
             'Event fields "begintime" are NOT OK (61.0 % of them)': BEGIN_NOTE,
             'Event fields "name" are NOT OK (23.7 % of them)': TRACK,
             'Event latency (76.3 %) are not OK (abs diff of these is 0.0008 samples)': BEGIN_NOTE,
@@ -133,36 +148,40 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         11,
         "MFF_Files/Segmented with multiple categories/NIA_P_013.ses.fil.seg.mff",
-        expected=CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences=CHANNELS,
     ),
     MffTestCase(
         12,
         "MFF_Files/OtherFilesArnaud/9999_20160309_011903.mff",
         info="Differences in begintime have been verified and are OK (begintime diff less than 10 microsec)",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': BEGIN_NOTE,
             'Event fields "begintime" are NOT OK (98.5 % of them)': BEGIN_NOTE,
             'Event latency (98.5 %) are not OK (abs diff of these is 0.0005 samples)': BEGIN_NOTE,
         },
     ),
-    MffTestCase(13, "MFF_Files/OtherFilesArnaud/coma_LA_MOH1_20160411_060749.mff", expected=CHANNELS_LAYOUT),
-    MffTestCase(14, "MFF_Files/OtherFilesArnaud/data.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(13, "MFF_Files/OtherFilesArnaud/coma_LA_MOH1_20160411_060749.mff", etc=LAYOUT | RECORDING_TIME, differences=CHANNELS),
+    MffTestCase(14, "MFF_Files/OtherFilesArnaud/data.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         15,
         "MFF_Files/OtherFilesArnaud/multiSubj_seg_LLL_06.cmbave.mff",
-        expected={'Field etc differs': LAYOUT},
+        etc=LAYOUT,
     ),
     MffTestCase(
         16,
         "MFF_Files/OtherFilesArnaud/Nicolas_CerCo_SI_STE_test1_20151009_034300.mff",
-        expected=CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences=CHANNELS,
     ),
     MffTestCase(
         17,
         "MFF_Files/OtherFilesDavid/ATD256_1.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': RELATIVE,
             'Event fields "begintime" are NOT OK (0.1 % of them)': RELATIVE,
             'Event fields "relativebegintime" are NOT OK (0.1 % of them)': RELATIVE,
@@ -175,10 +194,10 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         "MFF_Files/OtherFilesDavid/GNG2_014_1s_cln.seg.mff",
         info="Differences need further investigation - has been transmitted to Philips for comments",
         unresolved=True,
-        expected={
+        etc=LAYOUT,
+        differences={
             'Field event differs': INVESTIGATE,
             'Field epoch differs': INVESTIGATE,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (74.0 % of them)': INVESTIGATE,
             'Event fields "relativebegintime" are NOT OK (0.1 % of them)': INVESTIGATE,
             'Event latency (74.0 %) are not OK (abs diff of these is 0.1131 samples)': INVESTIGATE,
@@ -187,16 +206,16 @@ MFF_FILES: tuple[MffTestCase, ...] = (
             'Epoch fields "eventlatency" are NOT OK (99.8 % of them)': INVESTIGATE,
         },
     ),
-    MffTestCase(19, "MFF_Files/OtherFilesDavid/VTD_7Ss_bcr.gav.mff", expected=CHANNELS),
-    MffTestCase(20, "MFF_Files/OtherFilesDavid/VTD_993.1.ses .mff", expected=CHANNELS_LAYOUT),
-    MffTestCase(21, "MFF_Files/OtherFilesDavid/4ms_5uV.nsr.mff", expected={'Field etc differs': LAYOUT}),
+    MffTestCase(19, "MFF_Files/OtherFilesDavid/VTD_7Ss_bcr.gav.mff", differences=CHANNELS),
+    MffTestCase(20, "MFF_Files/OtherFilesDavid/VTD_993.1.ses .mff", etc=LAYOUT, differences=CHANNELS),
+    MffTestCase(21, "MFF_Files/OtherFilesDavid/4ms_5uV.nsr.mff", etc=VERSION_0),
     MffTestCase(
         22,
         "MFF_Files/OtherFilesDavid/01_024 0531 1145_seg_fil_bcr_ave_WITH_AUTONOMOUS.mff",
-        expected={
+        etc=RECORDING_TIME,
+        differences={
             'Field chaninfo differs': PNS,
             'Field event differs': TIME,
-            'Field etc differs': PNS,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
             'Event fields "name" are NOT OK (50.0 % of them)': TRACK,
         },
@@ -205,9 +224,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         23,
         "MFF_Files/OtherFilesRobert/bug1427/Long64ChannelWithEvents.mff",
         info="Differences in begintime have been verified and are OK (less than 10 microseconds)",
-        expected={
+        etc=VERSION_0,
+        differences={
             'Field event differs': LONG_NOTE,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (97.7 % of them)': LONG_NOTE,
         },
     ),
@@ -215,15 +234,15 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         24,
         "MFF_Files/OtherFilesRobert/bug1427/NS500Sine6Hz.mff",
         info="Differences in begintime due to version 0 vs version 3 - OK",
-        expected={'Field etc differs': 'Differences in begintime due to version 0 vs version 3 - OK'},
+        etc=VERSION_1,
     ),
     MffTestCase(
         25,
         "MFF_Files/OtherFilesRobert/bug629/pilot05_test 20110120 1433.mff",
-        expected={
+        etc=VERSION_0,
+        differences={
             'Field chaninfo differs': PNS,
             'Field event differs': TIME,
-            'Field etc differs': PNS,
             'Event fields "begintime" are NOT OK (99.8 % of them)': TIME,
         },
     ),
@@ -232,15 +251,16 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         26,
         "MFF_Files/OtherFilesRobert/original/eeg/egi/NS500Sine6Hz.mff",
-        expected={'Field etc differs': NS500_ORIGINAL_BARE_NOTE},
+        etc=VERSION_1,
     ),
-    MffTestCase(27, "MFF_Files/Bugs/SPBI023_20150414_1357.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(27, "MFF_Files/Bugs/SPBI023_20150414_1357.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         28,
         "MFF_Files/Treys_files/MMVTD_Continuous_EEG.mff",
         info="Name difference is one TCP/IP event, not sure it can be fixed because name is not exported like other fields in mff_exportevents",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (0.1 % of them)': TIME,
             'Event fields "relativebegintime" are NOT OK (0.1 % of them)': RELATIVE,
@@ -252,19 +272,20 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         29,
         "MFF_Files/Treys_files/MMI_HC1_20180314_093330_physio_only.mff",
         info="Issue with 'relativeBeginTime (event 364 differs) - field is not exported back and is not 0 in original file - field not used anyway",
-        expected={
+        etc=RECORDING_TIME,
+        differences={
             'Field event differs': TIME,
-            'Field etc differs': TIME,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
             'Event latency (100.0 %) are not OK (abs diff of these is 0.0010 samples)': TIME,
         },
     ),
-    MffTestCase(30, "MFF_Files/OtherFilesJoe/SLI_30.ave.mff", expected={'Field etc differs': LAYOUT}),
+    MffTestCase(30, "MFF_Files/OtherFilesJoe/SLI_30.ave.mff", etc=LAYOUT),
     MffTestCase(
         31,
         "MFF_Files/OtherFilesJoe/EEG-fMRI_seg_1.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': CLOCK,
             'Field eventdescription differs': CLOCK,
             'Field epoch differs': CLOCK,
@@ -279,12 +300,12 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         32,
         "MFF_Files/OtherFilesJoe/1001_fil_bcr_ref_seg.mff",
-        expected={
+        etc=RECORDING_TIME,
+        differences={
             'Field chanlocs differs': SENSOR32,
             'Field urchanlocs differs': SENSOR32,
             'Field event differs': TIME,
             'Field epoch differs': TIME,
-            'Field etc differs': LAYOUT,
             '128 channel label(s) differ': SENSOR32,
             'Event fields "begintime" are NOT OK (68.1 % of them)': TIME,
             'Event fields "relativebegintime" are NOT OK (68.1 % of them)': RELATIVE,
@@ -306,10 +327,10 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         33,
         "MFF_Files/OtherFilesKyle/Grand_Average_Example.mff",
         info="Differences in MFF keys and begin latencies have been verified - latencies are identical by the way",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field event differs': TIME,
             'Field epoch differs': TIME,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (82.6 % of them)': TIME,
             'Event fields "relativebegintime" are NOT OK (82.6 % of them)': RELATIVE,
             'Event fields "name" are NOT OK (17.4 % of them)': TRACK,
@@ -330,8 +351,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         34,
         "MFF_Files/OtherFilesKyle/Individual_Subject_Segmented_Example.mff",
         info="Latency differences have been verified",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': LATENCY_NOTE,
             'Field epoch differs': LATENCY_NOTE,
             'Event fields "begintime" are NOT OK (79.4 % of them)': LATENCY_NOTE,
@@ -353,10 +375,10 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         35,
         "MFF_Files/OtherFilesKyle/Multiple_Subject_Averages_Example.mff",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field event differs': TIME,
             'Field epoch differs': TIME,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (65.6 % of them)': TIME,
             'Event fields "code" are NOT OK (0.9 % of them)': ORDER,
             'Event fields "sourcedevice" are NOT OK (0.9 % of them)': ORDER,
@@ -394,12 +416,12 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         36,
         "MFF_Files/OtherFilesMark/MMVTD_fil_fil_seg_1_ave.mff",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field xmin differs': AVERAGE,
             'Field xmax differs': AVERAGE,
             'Field event differs': AVERAGE,
             'Field eventdescription differs': AVERAGE,
-            'Field etc differs': LAYOUT,
             'Difference between xmin is -1.001585 sec': AVERAGE,
             'Difference between xmax is -1.001585 sec': AVERAGE,
             'Not the same number of event fields': AVERAGE,
@@ -413,8 +435,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         37,
         "MFF_Files/OtherFilesMark/MMVTD_fil_fil_seg_1.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': CLOCK,
             'Field eventdescription differs': CLOCK,
             'Field epoch differs': CLOCK,
@@ -429,8 +452,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         38,
         "MFF_Files/OtherFilesMark/MMVTD_fil.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (0.3 % of them)': TIME,
             'Event fields "name" are NOT OK (99.0 % of them)': TRACK,
@@ -440,8 +464,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         39,
         "MFF_Files/Bugs/14_20191101_105925.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
         },
@@ -449,8 +474,9 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         40,
         "MFF_Files/Bugs/catherine/PS38_V1_S1_fMRI_Vis_block_20180516_104228.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
             'Event fields "name" are NOT OK (83.8 % of them)': TRACK,
@@ -459,18 +485,19 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         41,
         "MFF_Files/Bugs/catherine/TestIO_PS38_V1_S1_fMRI_Vis_block_20180516_104228_mrr_fil_bcr_qrs_obs_seg.mff",
-        expected=CHANNELS,
+        differences=CHANNELS,
     ),
     MffTestCase(
         42,
         "MFF_Files/Bugs/catherine/TestIO_PS38_V1_S1_fMRI_Vis_block_20180516_104228.mff",
-        expected=CHANNELS,
+        differences=CHANNELS,
     ),
     MffTestCase(
         43,
         "MFF_Files/Bugs/forArnoFromJoe2/demo_20130911_1214NS5_seg.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Field epoch differs': TIME,
             'Event fields "begintime" are NOT OK (77.3 % of them)': TIME,
@@ -484,27 +511,27 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         44,
         "MFF_Files/Bugs/forArnoFromJoe2/GNG2_002_1v_cln.seg.mff",
-        expected={
+        etc=VERSION_1,
+        differences={
             'Field event differs': TIME,
             'Field epoch differs': TIME,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (74.4 % of them)': TIME,
             'Event latency (74.4 %) are not OK (abs diff of these is 0.1176 samples)': TIME,
             'Epoch fields "eventbegintime" are NOT OK (99.8 % of them)': TIME,
             'Epoch fields "eventlatency" are NOT OK (99.8 % of them)': TIME,
         },
     ),
-    MffTestCase(45, "MFF_Files/Bugs/forArnoFromJoe2/NIA_P_013.ses.fil.seg.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(45, "MFF_Files/Bugs/forArnoFromJoe2/NIA_P_013.ses.fil.seg.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         46,
         "MFF_Files/Bugs/issue1/samp_file.mff",
-        expected={
+        etc=LAYOUT | VERSION_0,
+        differences={
             'Field chanlocs differs': REF,
             'Field urchanlocs differs': REF,
             'Field chaninfo differs': REF,
             'Field ref differs': REF,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             '1 channel label(s) differ': REF,
             'Event fields "begintime" are NOT OK (99.9 % of them)': TIME,
         },
@@ -514,7 +541,8 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         "MFF_Files/Bugs/issue4/0027_Sungjin_20170403_114721_Hfil_Lfil_seg_bcr_blc_ref.mff",
         info="File with categories and also missing data portions - cannot be properly handled by EEGLAB",
         unresolved=True,
-        expected={
+        etc=RECORDING_TIME,
+        differences={
             'Field xmin differs': GAPS,
             'Field xmax differs': GAPS,
             'Field times differs': GAPS,
@@ -523,7 +551,6 @@ MFF_FILES: tuple[MffTestCase, ...] = (
             'Field ref differs': GAPS,
             'Field event differs': GAPS,
             'Field epoch differs': GAPS,
-            'Field etc differs': GAPS,
             'Difference between xmin is -0.001000 sec': GAPS,
             'Difference between xmax is -0.001000 sec': GAPS,
             '257 channel label(s) differ': GAPS,
@@ -559,18 +586,18 @@ MFF_FILES: tuple[MffTestCase, ...] = (
             'Epoch fields "eventstatus" are NOT OK (99.8 % of them)': GAPS,
         },
     ),
-    MffTestCase(48, "MFF_Files/Bugs/issue6/Baseline_PreNback.mff", expected=CHANNELS),
+    MffTestCase(48, "MFF_Files/Bugs/issue6/Baseline_PreNback.mff", differences=CHANNELS),
     MffTestCase(
         49,
         "MFF_Files/Bugs/issue16/s34_control_20190507_022838.mff",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             'Field nbchan differs': PNS_LOSS,
             'Field data differs': PNS_LOSS,
             'Field chanlocs differs': PNS_LOSS,
             'Field urchanlocs differs': PNS_LOSS,
             'Field chaninfo differs': PNS_LOSS,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             'Different numbers of channels': PNS_LOSS,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
         },
@@ -579,7 +606,7 @@ MFF_FILES: tuple[MffTestCase, ...] = (
     MffTestCase(
         51,
         "MFF_Files/Bugs/KHA_SEP_20180529_110628_epoched_300ms_ave.mff",
-        expected={
+        differences={
             'Field xmin differs': AVERAGE,
             'Field xmax differs': AVERAGE,
             'Field event differs': AVERAGE,
@@ -590,13 +617,14 @@ MFF_FILES: tuple[MffTestCase, ...] = (
             'Event latency (100.0 %) are not OK (abs diff of these is 0.0048 samples)': AVERAGE,
         },
     ),
-    MffTestCase(52, "MFF_Files/Bugs/KHA_SEP_20180529_110628_epoched_300ms.mff", expected=CHANNELS),
+    MffTestCase(52, "MFF_Files/Bugs/KHA_SEP_20180529_110628_epoched_300ms.mff", differences=CHANNELS),
     MffTestCase(
         53,
         "MFF_Files/Bugs/KHA_SEP_20180529_110628.mff",
         info="One channel difference OK (E1001 vs E129) because eeg_importcoordinates does not store chan number (1001 in original)",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
         },
@@ -605,39 +633,41 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         54,
         "MFF_Files/Bugs/mattan/2002 20120824 dis copy.mff",
         info="Differences in begintime have been verified and are OK (begintime diff than 10 microseconds)",
-        expected={
+        etc=LAYOUT | VERSION_0,
+        differences={
             'Field chanlocs differs': REF,
             'Field urchanlocs differs': REF,
             'Field chaninfo differs': REF,
             'Field ref differs': REF,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             '1 channel label(s) differ': REF,
             'Event fields "begintime" are NOT OK (99.6 % of them)': 'Differences in begintime have been verified and are OK (begintime diff than 10 microseconds)',
             'Event fields "name" are NOT OK (1.0 % of them)': TRACK,
         },
     ),
-    MffTestCase(55, "MFF_Files/Bugs/Piezo_EqptTest1K_8_6_15.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(55, "MFF_Files/Bugs/Piezo_EqptTest1K_8_6_15.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         56,
         "MFF_Files/Bugs/Priefer_AV1_AV_import_export_issue_to_test_in_NETstation/AV1_AV.mff",
-        expected=CHANNELS_LAYOUT,
+        etc=LAYOUT,
+        differences=CHANNELS,
     ),
-    MffTestCase(57, "MFF_Files/Bugs/SPBI023_20150414_1357.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(57, "MFF_Files/Bugs/SPBI023_20150414_1357.mff", etc=LAYOUT, differences=CHANNELS),
     MffTestCase(
         58,
         "MFF_Files/Bugs/trevor/SSDE_P004_RSEEG_EO_BS_20180922_042706.mff",
-        expected={
-            **CHANNELS_LAYOUT,
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
+            **CHANNELS,
             'Field event differs': TIME,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
         },
     ),
-    MffTestCase(59, "MFF_Files/Bugs/zhaodi.mff", expected=CHANNELS_LAYOUT),
+    MffTestCase(59, "MFF_Files/Bugs/zhaodi.mff", etc=LAYOUT | RECORDING_TIME, differences=CHANNELS),
     MffTestCase(
         60,
         "MFF_Files/Bugs/issue21/EEG_VisualMotor_Run01.mff",
-        expected={
+        differences={
             **CHANNELS,
             'Field ref differs': "Reference label changes from the coordinate name during export",
             '1 channel label(s) differ': "Reference label changes from the coordinate name during export",
@@ -647,11 +677,11 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         61,
         "MFF_Files/Bugs/issue22/CNTL001_P50Sup_T1_20150608_1530.mff",
         info="Differences checked and OK - reference renamed for some reason",
-        expected={
+        etc=LAYOUT | VERSION_0,
+        differences={
             **CHANNELS,
             'Field ref differs': REFERENCE_NOTE,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             '1 channel label(s) differ': REFERENCE_NOTE,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
             'Event fields "name" are NOT OK (99.7 % of them)': TRACK,
@@ -661,10 +691,10 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         62,
         "MFF_Files/Bugs/issue25/2197LA_creativity1.mff",
         info="Differences checked and OK - reference renamed for some reason",
-        expected={
+        etc=LAYOUT | RECORDING_TIME,
+        differences={
             **CHANNELS,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             'Event fields "begintime" are NOT OK (60.0 % of them)': TIME,
             'Event latency (100.0 %) are not OK (abs diff of these is 0.0026 samples)': TIME,
         },
@@ -673,11 +703,11 @@ MFF_FILES: tuple[MffTestCase, ...] = (
         63,
         "MFF_Files/Bugs/issue28/auditory_run01.mff",
         info="Differences checked and OK - reference renamed for some reason",
-        expected={
+        etc=RECORDING_TIME,
+        differences={
             **CHANNELS,
             'Field ref differs': REFERENCE_NOTE,
             'Field event differs': TIME,
-            'Field etc differs': LAYOUT,
             '1 channel label(s) differ': REFERENCE_NOTE,
             'Event fields "begintime" are NOT OK (100.0 % of them)': TIME,
         },
