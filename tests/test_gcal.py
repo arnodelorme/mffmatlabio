@@ -63,8 +63,6 @@ def test_gcal_calibration_applied_and_preserved_on_roundtrip(
     tmp_path: Path,
 ) -> None:
     mff_path = require_mff_file(data_root, GCAL_REL_FILE)
-    if not GCAL_REF_PATH.is_file():
-        pytest.skip(f"GCAL reference file not generated yet: {GCAL_REF_PATH}")
 
     ref = json.loads(GCAL_REF_PATH.read_text("utf-8"))
     gcal_stored = np.asarray(ref["gcal"], dtype=np.float64)

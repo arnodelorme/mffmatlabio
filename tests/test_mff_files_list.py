@@ -6,8 +6,6 @@ from pathlib import Path
 import re
 import tomllib
 
-import pytest
-
 import eeglab_mffio
 from tests.eeg_compare import parse_matlab_compare_output
 from tests.mff_files import ALWAYS_EXPECTED, MFF_FILES
@@ -90,6 +88,7 @@ def parse_baseline_diary(diary_text: str) -> list[dict[str, object]]:
                 "index": file_num,
                 "file": file_name,
                 "is_error": not has_compare_markers,
+                "lines": lines,
                 "diff_lines": diff_lines,
                 "raw_body": body.strip(),
             }
@@ -163,11 +162,6 @@ def test_diary_parser_unit() -> None:
 
 
 def test_baseline_diary_matches_expected_verdicts() -> None:
-    if not DIARY_PATH.is_file():
-        pytest.skip(
-            "tests/data/matlab_baseline_diary.txt is not present yet (requires MFF_TEST_DATA)."
-        )
-
     entries = parse_baseline_diary(DIARY_PATH.read_text("utf-8"))
     assert len(entries) == len(MFF_FILES) == 63
 
@@ -175,11 +169,11 @@ def test_baseline_diary_matches_expected_verdicts() -> None:
         assert entry["index"] == case.index
         assert entry["file"] == case.file
         if case.expected_error is not None:
-            _stage, err_substr = case.expected_error
+            _stage, err_msg = case.expected_error
             assert entry["is_error"] is True, (
                 f"File #{case.index} ({case.file}) succeeded in diary but has expected_error={case.expected_error!r}"
             )
-            assert err_substr in str(entry["raw_body"])
+            assert err_msg == entry["raw_body"]
         else:
             assert entry["is_error"] is False, (
                 f"File #{case.index} ({case.file}) errored in diary: {entry['raw_body']!r}"

@@ -14,3 +14,12 @@ No `.mff` bundle, `.set` dataset, or exported recording is stored in this reposi
 - `public_reference/<name>.json`: reference values produced by `tests/make_matlab_reference.m` from `mff_import` 5.1 for each of the 7 public MNE `.mff` folders (shape, `srate`, `pnts`, `trials`, `xmin`, `xmax`, channel labels, event types/latencies/durations, first 10 samples per channel, double-precision channel sums and absolute sums, or the MATLAB error message when `mff_import` rejects the file).
 - `matlab_baseline_diary.txt`: output diary of `test_mff_files.m` on the 63 files of `GDrive:EGI/MFF_Files` (`MFF_TEST_DATA`).
 - `gcal_reference.json`: GCAL channel factors and first 20 raw and calibrated samples for `MFF_Files/Unprocessed Continuous/32 channels/NIA_333ms_HCGSN32_test01.mff` (issue #59), produced by `tests/make_gcal_reference.m`.
+
+The diary contains 63 comparisons of 62 distinct recordings. Case 57 repeats
+case 27 to keep the MATLAB numbering. Only trailing whitespace was removed.
+The original notes are historical. For example, case 33 now shows a nonzero
+latency difference. Cases 18 and 47 still need investigation.
+
+The round trip tests compare every printed line, including repeated lines,
+before checking the known export defects. A failure of the comparison itself
+cannot be excused by a known export defect. See issues #65 through #68.
