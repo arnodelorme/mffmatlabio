@@ -50,15 +50,18 @@ def test_pop_mffimport_and_pop_mffexport_on_public_file(
     public_cache_dir: Path,
     tmp_path: Path,
 ) -> None:
-    src = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    cached = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    src = shutil.copytree(cached, tmp_path / "50% O'Brien.mff")
 
     eeg, com_in = pop_mffimport(src, typefield=["code", "label"], return_com=True)
     assert eeg["saved"] == "justloaded"
     assert len(eeg["urevent"]) == len(eeg["event"])
-    assert com_in == f"EEG = pop_mffimport({{'{src}'}},{{'code','label'}},0,0);"
+    # Import uses MATLAB vararg2str. Export passes the filename straight to sprintf.
+    escaped = str(src).replace("\\", "\\\\").replace("%", "%%").replace("'", "''")
+    assert com_in == f"EEG = pop_mffimport({{'{escaped}'}},{{'code','label'}},0,0);"
     assert com_in in eeg["history"]
 
-    out_mff = tmp_path / "plugin_exported.mff"
+    out_mff = tmp_path / "50% exported.mff"
     eeg_ret, com_out = pop_mffexport(eeg, out_mff, return_com=True)
     assert eeg_ret is eeg
     assert com_out == f"pop_mffexport(EEG, '{out_mff}');"

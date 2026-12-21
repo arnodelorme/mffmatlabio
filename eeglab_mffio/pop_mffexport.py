@@ -6,7 +6,6 @@ import os
 from typing import Any
 
 from eeglab_mffio.mff_export import mff_export
-from eeglab_mffio.mff_importkeys import _matlab_str2str
 
 
 def pop_mffexport(
@@ -18,5 +17,5 @@ def pop_mffexport(
     """Export ``EEG`` to an EGI ``.mff`` folder and return the MATLAB history string."""
     file_str = str(filename)
     mff_export(EEG, file_str)
-    com = f"pop_mffexport(EEG, {_matlab_str2str(file_str)});"
+    com = f"pop_mffexport(EEG, '{file_str}');"
     return (EEG, com) if return_com else com
