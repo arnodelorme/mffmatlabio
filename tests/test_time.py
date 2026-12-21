@@ -42,20 +42,15 @@ def test_time_reference_exact_float64_and_string_parity() -> None:
         )
 
 
-def test_time_against_matlab_engine(matlab_backend: Any) -> None:
-    """When MATLAB R2025b is available, also check a slice directly against the engine."""
-    payload = json.loads(TIME_REF_PATH.read_text("utf-8"))
+def test_time_against_matlab_engine(matlab_backend: Any, tmp_path: Path) -> None:
+    """Regenerate every case in one engine call, including full-resolution dates."""
     eng = matlab_backend.eng
-    for case in payload["cases"][:50]:
-        raw = case["input"]
-        full_res = int(case["full_res"])
-        tz = case["timezone"]
-        if full_res == 0:
-            mat_day = float(eng.mff_decodetime(raw, nargout=1))
-            py_day = mff_decodetime(raw)
-        else:
-            mat_day = float(eng.mff_decodetime(raw, float(full_res), nargout=1))
-            py_day = mff_decodetime(raw, full_res)
-        assert py_day == mat_day
-        mat_enc = str(eng.mff_encodetime(mat_day, tz, nargout=1))
-        assert mff_encodetime(py_day, tz) == mat_enc
+    output = tmp_path / "time_reference.json"
+    eng.addpath(str(TIME_REF_PATH.parents[1]), "-begin", nargout=0)
+    try:
+        eng.make_time_reference(str(output), nargout=0)
+    finally:
+        eng.rmpath(str(TIME_REF_PATH.parents[1]), nargout=0)
+    assert json.loads(output.read_text("utf-8"))["cases"] == json.loads(
+        TIME_REF_PATH.read_text("utf-8")
+    )["cases"]

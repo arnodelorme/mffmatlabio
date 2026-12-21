@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import struct
 
 import numpy as np
@@ -17,70 +18,41 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_REF_DIR = REPO_ROOT / "tests" / "data" / "public_reference"
 
 
-def _write_v1_block(
-    n_signals: int,
-    samples: np.ndarray,
-    srate: int = 250,
-    opt_header: bytes = b"",
-) -> bytes:
-    """Build a version-1 little-endian MFF signal block from (n_signals, n_samples) float32."""
-    arr = np.asarray(samples, dtype="<f4")
-    n_sig, n_samp = arr.shape
-    assert n_sig == n_signals
-    header_size = 20 + 8 * n_sig + len(opt_header)
-    data_size = n_sig * n_samp * 4
-    offsets = [i * n_samp * 4 for i in range(n_sig)]
-    words = [(int(srate) << 8) | 32 for _ in range(n_sig)]
-    parts = [
-        struct.pack("<iiii", 1, header_size, data_size, n_sig),
-        struct.pack(f"<{n_sig}i", *offsets),
-        struct.pack(f"<{n_sig}I", *words),
-        struct.pack("<i", len(opt_header)),
-        opt_header,
-        arr.tobytes(order="C"),
-    ]
-    return b"".join(parts)
+def test_signal_version0_continuation_and_single_allocation(public_manifest, public_cache_dir):
+    folder = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    raw = (folder / "signal1.bin").read_bytes()
+    version, header, size, channels = struct.unpack_from("<iiii", raw)
+    assert (version, header, size, channels) == (1, 1076, 2064000, 129)
+    assert struct.unpack_from("<i", raw, header + size) == (0,)
+
+    blocks, sizes, freqs, n_chans = mff_importsignal(folder)
+    assert len(blocks) == 6 and n_chans == [129, 0]
+    assert np.all(freqs == 1000)
+    assert list(sizes[:2]) == [size, size]
+    for block, start in zip(blocks[:2], (header, header + size + 4), strict=True):
+        reference = np.frombuffer(raw, "<f4", count=size // 4, offset=start)
+        assert_array_equal(block, reference.reshape(channels, 4000))
+    assert all(block.base is blocks[0].base for block in blocks)
 
 
-def test_signal_version0_continuation_and_single_allocation(tmp_path: Path) -> None:
-    mff = tmp_path / "syn.mff"
-    mff.mkdir()
-    b0 = np.arange(6, dtype=np.float32).reshape(2, 3)
-    b1 = (np.arange(6, dtype=np.float32).reshape(2, 3) + 10.0)
-    v0_block = struct.pack("<i", 0) + b1.astype("<f4").tobytes(order="C")
-    (mff / "signal1.bin").write_bytes(_write_v1_block(2, b0, srate=500) + v0_block)
+def test_signal2_trailing_zero_and_block_mismatch(public_manifest, public_cache_dir, tmp_path):
+    folder = ensure_public_mff_folder("test_egi_pns.mff", public_manifest, public_cache_dir)
+    raw = (folder / "signal2.bin").read_bytes()
+    _, header, size, channels = struct.unpack_from("<iiii", raw)
+    assert channels == 8
+    pns = np.frombuffer(raw, "<f4", count=size // 4, offset=header).reshape(channels, -1)
+    assert not pns[-1].any()
+    blocks, sizes, _, n_chans = mff_importsignal(folder)
+    assert n_chans == [257, 7]
+    assert_array_equal(blocks[0][257:], pns[:-1])
+    assert list(sizes) == [3697280]
 
-    blocks, sizes, freqs, n_chans = mff_importsignal(mff)
-    assert len(blocks) == 2
-    assert n_chans == [2, 0]
-    assert list(freqs) == [500, 500]
-    assert list(sizes) == [24.0, 24.0]
-    assert_array_equal(blocks[0], b0)
-    assert_array_equal(blocks[1], b1)
-    # Blocks share one preallocated backing array.
-    assert blocks[0].base is blocks[1].base
-
-
-def test_signal2_drops_trailing_zero_channel_and_checks_block_mismatch(tmp_path: Path) -> None:
-    mff = tmp_path / "pns.mff"
-    mff.mkdir()
-    eeg = np.ones((2, 4), dtype=np.float32)
-    pns = np.array([[2.0, 3.0, 4.0, 5.0], [0.0, 0.0, 0.0, 0.0]], dtype=np.float32)
-    (mff / "signal1.bin").write_bytes(_write_v1_block(2, eeg, srate=250))
-    (mff / "signal2.bin").write_bytes(_write_v1_block(2, pns, srate=250))
-
-    blocks, sizes, _, n_chans = mff_importsignal(mff)
-    assert n_chans == [2, 1]
-    assert blocks[0].shape == (3, 4)
-    assert_array_equal(blocks[0][2], pns[0])
-    assert list(sizes) == [32.0 + 32.0]
-
-    # Mismatched block counts raise exact MATLAB message.
-    (mff / "signal2.bin").write_bytes(
-        _write_v1_block(2, pns, srate=250) + _write_v1_block(2, pns, srate=250)
-    )
+    # Pair a recorded single-block PNS signal with a six-block EEG signal.
+    other = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    shutil.copy(other / "signal1.bin", tmp_path)
+    shutil.copy(folder / "signal2.bin", tmp_path)
     with pytest.raises(ValueError, match="Issue with concatenating the autonomous data and the EEG data"):
-        mff_importsignal(mff)
+        mff_importsignal(tmp_path)
 
 
 def test_public_signal_files_and_pns_bug_issue58(

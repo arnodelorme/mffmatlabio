@@ -4955,5 +4955,14 @@
     5.896313184375E+9,
     0,
     0
+  ],
+  "data_sha256": "11753c2779fcd54cc3d529160d4e6ec51d83d5f2be4b312e6f8daebebffec790",
+  "roundtrip_latency": [
+    5489,
+    10612
+  ],
+  "roundtrip_begintime": [
+    "",
+    ""
   ]
 }

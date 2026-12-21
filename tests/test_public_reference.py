@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -25,6 +26,9 @@ REQUIRED_REF_KEYS = {
 }
 REQUIRED_SUCCESS_KEYS = {
     "data_shape",
+    "data_sha256",
+    "roundtrip_latency",
+    "roundtrip_begintime",
     "nbchan",
     "srate",
     "pnts",
@@ -153,6 +157,9 @@ def test_public_mff_matches_matlab_reference(
     data = np.asarray(eeg["data"])
 
     assert list(data.shape) == list(ref["data_shape"])
+    # Compare every single-precision sample in MATLAB column-major order.
+    raw = np.asarray(data, dtype="<f4").tobytes(order="F")
+    assert hashlib.sha256(raw).hexdigest() == ref["data_sha256"]
     assert int(eeg["nbchan"]) == int(ref["nbchan"])
     assert float(eeg["srate"]) == pytest.approx(float(ref["srate"]))
     assert int(eeg["pnts"]) == int(ref["pnts"])
@@ -248,6 +255,13 @@ def test_public_mff_python_roundtrip(
     ev1 = list(eeg1.get("event", []))
     ev2 = list(eeg2.get("event", []))
     assert len(ev2) == len(ev1)
-    for e1, e2 in zip(ev1, ev2, strict=True):
-        assert _as_str(e2["type"]) == _as_str(e1["type"])
-        assert abs(float(e2["latency"]) - float(e1["latency"])) <= 0.01
+    # MATLAB 5.1 also shifts two public recordings' latencies on export.
+    # Use the measured round trip, including sub-sample changes, as the target.
+    ref = json.loads((PUBLIC_REF_DIR / f"{cached_dir.stem}.json").read_text("utf-8"))
+    for e1, e2, latency, begin in zip(
+        ev1, ev2, ref["roundtrip_latency"], ref["roundtrip_begintime"], strict=True
+    ):
+        assert abs(float(e2["latency"]) - latency) <= 1e-9
+        assert _as_str(e2.get("begintime")) == begin
+        for key in ("type", "code", "mffkeys", "epoch", "duration"):
+            assert _as_str(e2.get(key)) == _as_str(e1.get(key)), key
