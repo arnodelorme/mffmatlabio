@@ -7,8 +7,9 @@ import shutil
 import defusedxml.ElementTree as ET
 import numpy as np
 import pytest
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
-from tests.conftest import PythonBackend, parity_dataset, require_mff_file
+from tests.conftest import PythonBackend, _matlab_quote, ensure_public_mff_folder, parity_dataset, require_mff_file
 from tests.eeg_compare import eeg_compare, matlab_isequal
 from tests.mff_files import MFF_FILES, PARITY_EXPECTED
 
@@ -45,6 +46,66 @@ def folder_differences(left, right):
             with a.open("rb") as fa, b.open("rb") as fb:
                 if hashlib.file_digest(fa, "sha256").digest() != hashlib.file_digest(fb, "sha256").digest():
                     yield f"{name}: SHA-256 differs"
+
+
+def export_removed_channels(source, output, removed, empty_layout=False):
+    backend = PythonBackend()
+    eeg = backend.mff_import(source)
+    eeg["chaninfo"]["removedchans"] = [eeg["chanlocs"][i] for i in removed]
+    eeg["chanlocs"] = np.delete(eeg["chanlocs"], removed)
+    eeg["data"] = np.delete(eeg["data"], removed, axis=0)
+    eeg["nbchan"] = len(eeg["chanlocs"])
+    if empty_layout:
+        eeg["etc"]["layout"] = []
+    backend.mff_export(eeg_checkset(eeg), output)
+
+
+# R2025b exports of test_egi_pns.mff. E5 is index 4, the first PNS channel
+# is index 257 and becomes the seventh PNS channel when reinserted.
+_EMPTY = '<channels exclusion="badChannels"/>'
+_FIFTH = '<channels exclusion="badChannels">5 </channels>'
+_SEVENTH = '<channels exclusion="badChannels">7 </channels>'
+
+
+@pytest.mark.parametrize(
+    "removed,empty_layout,eeg_xml,pns_xml",
+    [
+        ([4, 257], False, _FIFTH, _SEVENTH),
+        ([4], False, _FIFTH, _EMPTY),
+        ([257], False, _EMPTY, _SEVENTH),
+        ([4, 6], True, '<channels exclusion="badChannels">5 7 </channels>', _EMPTY),
+    ],
+    ids=["eeg_and_pns", "eeg", "pns", "empty_layout"],
+)
+def test_removed_channel_xml(
+    public_manifest, public_cache_dir, tmp_path, removed, empty_layout, eeg_xml, pns_xml
+):
+    source = ensure_public_mff_folder("test_egi_pns.mff", public_manifest, public_cache_dir)
+    output = tmp_path / "removed.mff"
+    export_removed_channels(source, output, removed, empty_layout)
+    for i, xml in enumerate((eeg_xml, pns_xml), 1):
+        info = (output / f"info{i}.xml").read_text("utf-8")
+        assert info.endswith(f"</generalInformation>\n   {xml}\n</dataInfo>")
+
+
+def test_removed_channel_parity(public_manifest, public_cache_dir, tmp_path, matlab_backend):
+    source = ensure_public_mff_folder("test_egi_pns.mff", public_manifest, public_cache_dir)
+    copied = shutil.copytree(source, tmp_path / source.name)
+    left, right = tmp_path / "matlab.mff", tmp_path / "python.mff"
+    # Normalize before splitting. Otherwise eeg_checkset drops the two BESA
+    # angles only from retained channels and MATLAB cannot reinsert the others.
+    matlab_backend.eng.eval(
+        f"mff_eeg_removed = eeg_checkset(mff_import({_matlab_quote(str(copied))}));"
+        "mff_eeg_removed.chaninfo.removedchans = mff_eeg_removed.chanlocs([5 258]);"
+        "mff_eeg_removed.chanlocs([5 258]) = [];"
+        "mff_eeg_removed.data([5 258],:) = [];"
+        "mff_eeg_removed.nbchan = size(mff_eeg_removed.data,1);"
+        "mff_eeg_removed = eeg_checkset(mff_eeg_removed);"
+        f"mff_export(mff_eeg_removed, {_matlab_quote(str(left))});",
+        nargout=0,
+    )
+    export_removed_channels(source, right, [4, 257])
+    assert not list(folder_differences(left, right))
 
 
 def coordinate_errors(a, b):

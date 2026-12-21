@@ -68,18 +68,14 @@ def mff_exportinfon(
         fdt_child = ("PNSData", None, inner_pns)
 
     gen_nodes: list[Any] = [("fileDataType", None, [fdt_child])]
+    nodes = [("generalInformation", None, gen_nodes)]
     if infon_struct is not None and "ChannelStatus" in infon_struct:
         cs = infon_struct["ChannelStatus"]
-        if isinstance(cs, dict) and cs.get("channels"):
-            ch_text = " ".join(str(int(c)) for c in cs["channels"])
+        if isinstance(cs, dict) and "channels" in cs:
+            # The Java writer leaves a space after each channel number.
+            ch_text = "".join(f"{int(c)} " for c in cs["channels"])
             exclusion = str(cs.get("exclusion", "badChannels"))
-            gen_nodes.append(
-                ("channelStatus", None, [("channels", {"exclusion": exclusion}, ch_text)])
-            )
+            nodes.append(("channels", {"exclusion": exclusion}, ch_text))
 
-    xml_bytes = serialize_java_xml(
-        "dataInfo",
-        "http://www.egi.com/info_n_mff",
-        [("generalInformation", None, gen_nodes)],
-    )
+    xml_bytes = serialize_java_xml("dataInfo", "http://www.egi.com/info_n_mff", nodes)
     (Path(mff_file) / f"{infon_key}.xml").write_bytes(xml_bytes)

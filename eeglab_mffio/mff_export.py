@@ -40,7 +40,7 @@ def mff_export(eeg: dict[str, Any], output_file: str | os.PathLike[str]) -> None
     # Reinsert removed channels as zeros with ChannelStatus metadata when layout & info2 exist.
     chaninfo = work.get("chaninfo") if isinstance(work.get("chaninfo"), dict) else {}
     removed = _as_struct_list(chaninfo.get("removedchans"))
-    if "layout" in etc and not _is_empty_val(etc.get("layout")) and removed and "info2" in etc:
+    if "layout" in etc and removed and "info2" in etc:
         chanlocs = _as_struct_list(work.get("chanlocs"))
         data = np.asarray(work["data"])
         bad1: list[int] = []
@@ -68,13 +68,10 @@ def mff_export(eeg: dict[str, Any], output_file: str | os.PathLike[str]) -> None
         work["data"] = data
         work["chanlocs"] = chanlocs
         work["nbchan"] = int(data.shape[0])
-        if "info1" in etc and isinstance(etc["info1"], dict) and bad1:
-            etc["info1"]["ChannelStatus"] = {"exclusion": "badChannels", "channels": bad1}
-        if bad2:
-            if "info2" in etc and isinstance(etc["info2"], dict):
-                etc["info2"]["ChannelStatus"] = {"exclusion": "badChannels", "channels": bad2}
-            elif "info1" in etc and isinstance(etc["info1"], dict):
-                etc["info1"]["ChannelStatus"] = {"exclusion": "badChannels", "channels": bad2}
+        # MATLAB writes both channel lists, including an empty one.
+        for key, channels in (("info1", bad1), ("info2", bad2)):
+            if isinstance(etc.get(key), dict):
+                etc[key]["ChannelStatus"] = {"exclusion": "badChannels", "channels": channels}
 
     if out_path.exists():
         shutil.rmtree(out_path)
