@@ -217,7 +217,7 @@ def serialize_java_xml(
         for item in children:
             _append_xml_node(lines, item, depth=1)
         lines.append(f"</{root_tag}>")
-    return ("\n".join(lines) + "\n").encode("utf-8")
+    return "\n".join(lines).encode("utf-8")
 
 
 def _append_xml_node(lines: list[str], node: tuple[str, dict[str, str] | None, Any], depth: int) -> None:
