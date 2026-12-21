@@ -40,6 +40,24 @@
   Although we do not expect big-endian to be a problem, there is a small
   chance there could be problem
 
+# Tests
+-------
+Run the Python test suite on the MATLAB plugin with MATLAB R2025b and a Python
+environment providing `matlab.engine`, `eegprep`, `defusedxml`, and `pytest`:
+
+```bash
+rclone copy GDrive:EGI/MFF_Files /path/to/data/MFF_Files
+export MFF_TEST_DATA=/path/to/data
+export EEGLAB_PATH=/path/to/eeglab
+
+# Offline checks (no MATLAB required)
+PYTHONPATH=. python -m pytest tests/test_eeg_compare.py tests/test_mff_files_list.py -q
+
+# Full suite on the MATLAB backend
+PYTHONPATH=. python -m pytest tests --backend matlab -m "not fileio" -q
+PYTHONPATH=. python -m pytest tests --backend matlab -m fileio -q
+```
+
 # Revision history
 ----------------
 Version 5.1

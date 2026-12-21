@@ -1,0 +1,580 @@
+{
+  "repository": "mne-tools/mne-testing-data",
+  "tag": "0.178",
+  "folder_prefix": "EGI",
+  "folder_names": [
+    "test_egi.mff",
+    "test_egi_evoked.mff",
+    "test_egi_multiepoch_eprime.mff",
+    "test_egi_multiepoch_paused.mff",
+    "test_egi_pns.mff",
+    "test_egi_pns_bug.mff",
+    "w1337_20191014_105416.mff"
+  ],
+  "folders": {
+    "test_egi.mff": [
+      {
+        "path": "._Events_255 DINs.xml",
+        "size": 4096,
+        "sha256": "2214e7577544a08c6918ed989014b843a489acd4554792e92a7d21ddfb8dd488"
+      },
+      {
+        "path": "Contents/._PkgInfo",
+        "size": 4096,
+        "sha256": "f2420d45fd8be79635c1a89180597d9ccf693de188bb86a8aa200d4ffde062ea"
+      },
+      {
+        "path": "Contents/Info.plist",
+        "size": 365,
+        "sha256": "6f27e762e8f58329bece4b4565ab93856edc8ce64a4b5e8994b7843562d80b1e"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_255 DINs.xml",
+        "size": 4495,
+        "sha256": "a791b91c341a876b15cac3b9cf52f20e4f1f18d1910f0704af36224ff078af05"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 30873,
+        "sha256": "3c49e412457581cf74b6627453a3ab182e1f29263f4d3beab4eb077200d1b9f7"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 330,
+        "sha256": "a887f8c70d2aa45a9a8f85b10108454b3dfd33f681d71740bc2fa499104bf262"
+      },
+      {
+        "path": "info.xml",
+        "size": 403,
+        "sha256": "0bb8648abe34e06c1adeb6caebce4c71aacc0d94091f424e74476eaa15bcc0b4"
+      },
+      {
+        "path": "info1.xml",
+        "size": 13539,
+        "sha256": "84a6d45f2848fe0463855f697b0bc6141d998e3589918014b72b517ba58af0e6"
+      },
+      {
+        "path": "log_testfile23022017_20170223_113514.txt",
+        "size": 5683,
+        "sha256": "cab955b4ffd09896a1e5890e09d4ad6f181fa30e7df0f1b38fbc9190dce14482"
+      },
+      {
+        "path": "recordingSettings.xml",
+        "size": 90218,
+        "sha256": "ac5aff6be185770496d890f18d8ab0d39a9d25aed3c4ca6486cbeff8d94c1eb2"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 39497,
+        "sha256": "43e8e4423bc3fc56f85b7cf3ff3106010d1f674505b0e2d555117b07360f9965"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 11315960,
+        "sha256": "3069e20983ca2861bb16a6dc8e5edc32f988380ae9cd06821b7db221d43a0a33"
+      },
+      {
+        "path": "subject.xml",
+        "size": 2458,
+        "sha256": "09ca61cd8ca308a2c836647ca455acac803050dbb82f071d7472f0d611340dd6"
+      },
+      {
+        "path": "workspace.plist",
+        "size": 31271,
+        "sha256": "f91a4973940cac0e3bcfca88cf26d3df6e0990241413b5737386b3d7940a70cd"
+      }
+    ],
+    "test_egi_evoked.mff": [
+      {
+        "path": "Events_User Events.xml",
+        "size": 848,
+        "sha256": "a58fe264e1bc835ffbee7c1a576214f95b6ad3ef648312308a9ca3ff7735f5b3"
+      },
+      {
+        "path": "categories.xml",
+        "size": 2445,
+        "sha256": "7bd2047c2123b3f8880338bf364f3f305ffbebc47ae989c1ff00cd087b1e1a53"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60304,
+        "sha256": "d2b42941b1fd8033a7f873e4abc8367001892d740a443c05fa01d7f87b9c9ff3"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 490,
+        "sha256": "545818f2c410a1387b942eb65098ff98e6e9087f102fb6732558e6e28097cbf7"
+      },
+      {
+        "path": "history.xml",
+        "size": 2657,
+        "sha256": "c2eaf7bf55b8941aeb2615c7b3cdec81352e3f0d355141db052dc7ffdf68e777"
+      },
+      {
+        "path": "info.xml",
+        "size": 263,
+        "sha256": "1dc6b3d12f359a6a9e593c1ea73841ae9e71ae10a8b91461c70dadac90a5d26d"
+      },
+      {
+        "path": "info1.xml",
+        "size": 595,
+        "sha256": "c62872529615434f400e97f21e90edf2ebf5688206d1c059dd2050407600ca1b"
+      },
+      {
+        "path": "info2.xml",
+        "size": 495,
+        "sha256": "9c142ecb29442ae69ace9de9c4013cc521101c057bda052d54bbd4be76d934c5"
+      },
+      {
+        "path": "pnsSet.xml",
+        "size": 1786,
+        "sha256": "329d221216d3b19809d5894554134ae938cee955417d817fddea5995c36833dd"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78886,
+        "sha256": "7ee4ed2d4bf7e365f719f014d97fd74d408e43445f3c096d404ddc19252df271"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 10320,
+        "sha256": "82c43f45fc09232e7ca9035bc83aa803f42f8a5bb3a0eba5ef5ee56b7e2da217"
+      },
+      {
+        "path": "signal2.bin",
+        "size": 120,
+        "sha256": "47e7add6319b9c5abcf1c94a5357d938694c66bfa6a9256c23c2266fa39b25ec"
+      },
+      {
+        "path": "subjects/example_3.xml",
+        "size": 2607,
+        "sha256": "468716360b258085ee4d10b7a9a46a8c41fd06a59491bcd48c4edbfb56c82c58"
+      },
+      {
+        "path": "subjects/example_3.xyz",
+        "size": 60304,
+        "sha256": "d2b42941b1fd8033a7f873e4abc8367001892d740a443c05fa01d7f87b9c9ff3"
+      }
+    ],
+    "test_egi_multiepoch_eprime.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 365,
+        "sha256": "6f27e762e8f58329bece4b4565ab93856edc8ce64a4b5e8994b7843562d80b1e"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_ECI TCP-IP 55513.xml",
+        "size": 22024,
+        "sha256": "0d4b34af809f95746b1a158eb049b94ad0a57bdef4c3d826ad51ea8c9eea93d6"
+      },
+      {
+        "path": "_launchMFF.lch",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60304,
+        "sha256": "d2b42941b1fd8033a7f873e4abc8367001892d740a443c05fa01d7f87b9c9ff3"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 497,
+        "sha256": "e1b467b353fa302ee35aab00e95d312c2924459e470ae20091cfaec50e529231"
+      },
+      {
+        "path": "info.xml",
+        "size": 451,
+        "sha256": "0fb82ecead4d86db319f89c1a2af57e47bc9d69aabd3638e486a0ac4618392e2"
+      },
+      {
+        "path": "info1.xml",
+        "size": 13170,
+        "sha256": "26aa9763b34f4fc58697efe654e7442e26492ada83852e96bbcd1b567faf4ece"
+      },
+      {
+        "path": "log_epoch_test_eci_20180730_104610.txt",
+        "size": 24317,
+        "sha256": "cd970d412865492978b52258a3570fef971593c95da4a68385f7770e43d94fb7"
+      },
+      {
+        "path": "recordingSettings.xml",
+        "size": 178725,
+        "sha256": "cd4f0d43a6bf147fb1b2751114798eab40f0eb869d898d98ccdf79693c043006"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78886,
+        "sha256": "7ee4ed2d4bf7e365f719f014d97fd74d408e43445f3c096d404ddc19252df271"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 4004124,
+        "sha256": "aa9691a4572f1c6f52f4d2712e7551994e76296b15893cb9faf94949cc92222f"
+      },
+      {
+        "path": "subject.xml",
+        "size": 2612,
+        "sha256": "76f0ab23ee0cefbbeb915073a33abeb1400873b19d877557388b58679c7661ee"
+      },
+      {
+        "path": "techNote.rtf",
+        "size": 126,
+        "sha256": "bc64fd734a2663962f789f468efde52d81559fae208ed713ecd73a5005865e1e"
+      },
+      {
+        "path": "workspace.plist",
+        "size": 35106,
+        "sha256": "61945f2ab334217386832fe39803ad5a16d885e6d1bffb89cfaa2d5bfb634c6e"
+      }
+    ],
+    "test_egi_multiepoch_paused.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 365,
+        "sha256": "6f27e762e8f58329bece4b4565ab93856edc8ce64a4b5e8994b7843562d80b1e"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_ECI TCP-IP 55513.xml",
+        "size": 22025,
+        "sha256": "cbafc698be0f1e2ca9a8e79feab5bdecd66295ee9d028c19cca254c79be17563"
+      },
+      {
+        "path": "_launchMFF.lch",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60304,
+        "sha256": "d2b42941b1fd8033a7f873e4abc8367001892d740a443c05fa01d7f87b9c9ff3"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 665,
+        "sha256": "55dd658f0369864de1c5642f173710943d44266cf3a1970f57f81cb88804acab"
+      },
+      {
+        "path": "info.xml",
+        "size": 451,
+        "sha256": "54c6dbc5c7bca44c3b9a29f86910e9155d7fb9e4dc76a02cb28c480335a0697a"
+      },
+      {
+        "path": "info1.xml",
+        "size": 13170,
+        "sha256": "26aa9763b34f4fc58697efe654e7442e26492ada83852e96bbcd1b567faf4ece"
+      },
+      {
+        "path": "log_epoch_pause_20180730_104701.txt",
+        "size": 25557,
+        "sha256": "28b8b8d2c27e29903d656934c37d330182e6bd18dea01d079578c9e3447bd0ad"
+      },
+      {
+        "path": "recordingSettings.xml",
+        "size": 178725,
+        "sha256": "cd4f0d43a6bf147fb1b2751114798eab40f0eb869d898d98ccdf79693c043006"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78886,
+        "sha256": "7ee4ed2d4bf7e365f719f014d97fd74d408e43445f3c096d404ddc19252df271"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 3602196,
+        "sha256": "97694d37e3c228cfd9a924995e283eb7de2c9cdfbfe83199dd1da1496a35a6f2"
+      },
+      {
+        "path": "subject.xml",
+        "size": 2609,
+        "sha256": "b5f7b17e1d755c351f80982032e57bd1ad77f5f9d791711a6db89c8b7238ea07"
+      },
+      {
+        "path": "techNote.rtf",
+        "size": 126,
+        "sha256": "bc64fd734a2663962f789f468efde52d81559fae208ed713ecd73a5005865e1e"
+      },
+      {
+        "path": "workspace.plist",
+        "size": 35106,
+        "sha256": "61945f2ab334217386832fe39803ad5a16d885e6d1bffb89cfaa2d5bfb634c6e"
+      }
+    ],
+    "test_egi_pns.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 358,
+        "sha256": "9bb4122d3ac30a8ab088cf2e644ab2c68484da91a1b987c677ec13bb8374c99b"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_Calibration.xml",
+        "size": 475,
+        "sha256": "460c49fb0d97a80cf5b159cd7dc764423f85dc285ea3b924a45186d42cfa6a7a"
+      },
+      {
+        "path": "Info.plist",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60123,
+        "sha256": "df57c3f93940a6daf9c93cc5575ba4d763b1a839714cbdcf7b1dcf0c268e1ae5"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 338,
+        "sha256": "fab940c7fab81008f862fc54deb5ea938376019a65dea90b69a3a4bd12c716a5"
+      },
+      {
+        "path": "info.xml",
+        "size": 364,
+        "sha256": "0f8645740d7332ec4f95d4bfa785eec57d14a5539e819f10f6b8053deab26247"
+      },
+      {
+        "path": "info.xml.bak",
+        "size": 364,
+        "sha256": "0f8645740d7332ec4f95d4bfa785eec57d14a5539e819f10f6b8053deab26247"
+      },
+      {
+        "path": "info1.xml",
+        "size": 11362,
+        "sha256": "65f5972c69259816001cb99bdd7369a00b3f1f334adbe02b02980066698a7d0b"
+      },
+      {
+        "path": "info2.xml",
+        "size": 420,
+        "sha256": "4f4fc556e011a68a77215914bea8fc6c013e5ed76da141b8de776e35539a5ba1"
+      },
+      {
+        "path": "notes.xml",
+        "size": 169,
+        "sha256": "0fa7551fd094db83d95efb0492e3be7358ee4513488f8102e7fb36fb64206816"
+      },
+      {
+        "path": "pnsSet.xml",
+        "size": 2883,
+        "sha256": "586874fdc3c53eac63046d24a9311c9adcac66987cefb6600106e99da0f68453"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78349,
+        "sha256": "e210efa85159feb9a0cfed1768a25e73d4a7230607285296021425d54d954a00"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 3587764,
+        "sha256": "ddab1332979789a323f91e93f8d7c6ab3d7ccc6d88ed978dc08204f74e0aee98"
+      },
+      {
+        "path": "signal2.bin",
+        "size": 111724,
+        "sha256": "7de86b67e677bd18ae0a8c96cde01328d184d0450f58ae307e00a5a4efb899ab"
+      },
+      {
+        "path": "subject.xml",
+        "size": 325,
+        "sha256": "37090654dea0b86d2fe6fd7288364057805e7835a80a9256647cb72a0a3f14a9"
+      }
+    ],
+    "test_egi_pns_bug.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 358,
+        "sha256": "9bb4122d3ac30a8ab088cf2e644ab2c68484da91a1b987c677ec13bb8374c99b"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_Calibration.xml",
+        "size": 475,
+        "sha256": "460c49fb0d97a80cf5b159cd7dc764423f85dc285ea3b924a45186d42cfa6a7a"
+      },
+      {
+        "path": "Info.plist",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60123,
+        "sha256": "df57c3f93940a6daf9c93cc5575ba4d763b1a839714cbdcf7b1dcf0c268e1ae5"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 338,
+        "sha256": "fab940c7fab81008f862fc54deb5ea938376019a65dea90b69a3a4bd12c716a5"
+      },
+      {
+        "path": "info.xml",
+        "size": 364,
+        "sha256": "0f8645740d7332ec4f95d4bfa785eec57d14a5539e819f10f6b8053deab26247"
+      },
+      {
+        "path": "info.xml.bak",
+        "size": 364,
+        "sha256": "0f8645740d7332ec4f95d4bfa785eec57d14a5539e819f10f6b8053deab26247"
+      },
+      {
+        "path": "info1.xml",
+        "size": 11362,
+        "sha256": "65f5972c69259816001cb99bdd7369a00b3f1f334adbe02b02980066698a7d0b"
+      },
+      {
+        "path": "info2.xml",
+        "size": 420,
+        "sha256": "4f4fc556e011a68a77215914bea8fc6c013e5ed76da141b8de776e35539a5ba1"
+      },
+      {
+        "path": "notes.xml",
+        "size": 169,
+        "sha256": "0fa7551fd094db83d95efb0492e3be7358ee4513488f8102e7fb36fb64206816"
+      },
+      {
+        "path": "pnsSet.xml",
+        "size": 2883,
+        "sha256": "586874fdc3c53eac63046d24a9311c9adcac66987cefb6600106e99da0f68453"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78349,
+        "sha256": "e210efa85159feb9a0cfed1768a25e73d4a7230607285296021425d54d954a00"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 3587764,
+        "sha256": "ddab1332979789a323f91e93f8d7c6ab3d7ccc6d88ed978dc08204f74e0aee98"
+      },
+      {
+        "path": "signal2.bin",
+        "size": 111692,
+        "sha256": "4f342a50cd2c64913e8aebeefde5631cc1ef133ac18dcc17d3839e6e03ac1a61"
+      },
+      {
+        "path": "subject.xml",
+        "size": 325,
+        "sha256": "37090654dea0b86d2fe6fd7288364057805e7835a80a9256647cb72a0a3f14a9"
+      }
+    ],
+    "w1337_20191014_105416.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 365,
+        "sha256": "6f27e762e8f58329bece4b4565ab93856edc8ce64a4b5e8994b7843562d80b1e"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_User_Events.xml",
+        "size": 236,
+        "sha256": "89cf96fb460f1e221df976dd1f9793ecf7486f8f238afdc83c5a227a70870d03"
+      },
+      {
+        "path": "_launchMFF.lch",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "coordinates.xml",
+        "size": 60304,
+        "sha256": "d2b42941b1fd8033a7f873e4abc8367001892d740a443c05fa01d7f87b9c9ff3"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 669,
+        "sha256": "5d9eac77bc65679c8840421b7072770bc3eb4b111ef77f82f6e2e5764af78e9e"
+      },
+      {
+        "path": "info.xml",
+        "size": 455,
+        "sha256": "b301358d7f9a155abfadb81e65c82f935df4f6d50f910ee3ed82de9e07c6ceac"
+      },
+      {
+        "path": "info1.xml",
+        "size": 13213,
+        "sha256": "e47dafa9fb1c64a985e2f504657ead08d6945818bb4aab5c403be97483cac2f7"
+      },
+      {
+        "path": "info2.xml",
+        "size": 495,
+        "sha256": "9c142ecb29442ae69ace9de9c4013cc521101c057bda052d54bbd4be76d934c5"
+      },
+      {
+        "path": "lastSettings.xml",
+        "size": 9894,
+        "sha256": "4eb74f988ce264a95c7747f78e984b4ef97d694c8139e52c1017c4899795af69"
+      },
+      {
+        "path": "log_w1337_20191014_105416.txt",
+        "size": 11611,
+        "sha256": "e97663a3d8edffa780a60bd8aecfcb47ea38a79e920422768902f2637ec874e0"
+      },
+      {
+        "path": "pnsSet.xml",
+        "size": 1786,
+        "sha256": "329d221216d3b19809d5894554134ae938cee955417d817fddea5995c36833dd"
+      },
+      {
+        "path": "recordingSettings.xml",
+        "size": 9005,
+        "sha256": "aa6727768800136551d561e4c5f2468c5d91ba91830b06c9331fb88fd17fc64c"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 78886,
+        "sha256": "7ee4ed2d4bf7e365f719f014d97fd74d408e43445f3c096d404ddc19252df271"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 18911232,
+        "sha256": "986102f7c6479ad6b1a48d3f28cc6922d46258258df7738acd7a8c62e922e5b4"
+      },
+      {
+        "path": "signal2.bin",
+        "size": 147312,
+        "sha256": "6d47c5a3e37e91b5d1d8441f1b6f35166b70a5113c63aa446223fed2e5de9602"
+      },
+      {
+        "path": "subject.xml",
+        "size": 2603,
+        "sha256": "254c947167a90fc435525c7c59edfc99e56859fa7cc3a145240a9d7fc7b9dbe0"
+      },
+      {
+        "path": "techNote.rtf",
+        "size": 126,
+        "sha256": "bc64fd734a2663962f789f468efde52d81559fae208ed713ecd73a5005865e1e"
+      },
+      {
+        "path": "workspace.plist",
+        "size": 39110,
+        "sha256": "7d8c0db4f29cf65e67e2d75f1ffa2ac8a6341e9a5aa70e894815c50150d9d01e"
+      }
+    ]
+  }
+}
