@@ -1,14 +1,17 @@
 """Compare MFF imports, independent exports and both cross reads on recorded data."""
 
 import hashlib
+import os
 from pathlib import Path
 import shutil
 
 import defusedxml.ElementTree as ET
 import numpy as np
 import pytest
+from eegprep import pop_epoch, pop_loadset
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
+from eeglab_mffio import pop_mffimport
 from tests.conftest import PythonBackend, _matlab_quote, ensure_public_mff_folder, parity_dataset, require_mff_file
 from tests.eeg_compare import eeg_compare, matlab_isequal
 from tests.mff_files import MFF_FILES, PARITY_EXPECTED
@@ -106,6 +109,64 @@ def test_removed_channel_parity(public_manifest, public_cache_dir, tmp_path, mat
     )
     export_removed_channels(source, right, [4, 257])
     assert not list(folder_differences(left, right))
+
+
+@pytest.mark.parametrize("edit", ["epoch", "reject", "eeglab_data_epochs_ica", "eeglab_data"])
+def test_export_from_set(edit, matlab_backend, public_manifest, public_cache_dir, tmp_path):
+    """Export the same edited or native EEGLAB dataset in both runtimes."""
+    if edit in ("epoch", "reject"):
+        source = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+        copied = shutil.copytree(source, tmp_path / source.name)
+        prepare = f"mff_eeg_set = pop_mffimport({{{_matlab_quote(str(copied))}}}, {{'code'}}, 0, 0);"
+        if edit == "epoch":
+            prepare += "mff_eeg_set = pop_epoch(mff_eeg_set, {'DIN1'}, [-0.1 0.2], 'epochinfo', 'yes');"
+        else:
+            prepare += "mff_eeg_set = eeg_eegrej(mff_eeg_set, [2000 2500]);"
+    else:
+        sample = Path(os.environ["EEGLAB_PATH"]) / "sample_data" / f"{edit}.set"
+        if not sample.is_file():
+            pytest.skip(f"EEGLAB sample missing: {sample.name}")
+        # Freeze the recording time so the two exports do not use different clocks.
+        prepare = (
+            f"mff_eeg_set = pop_loadset({_matlab_quote(str(sample))});"
+            "mff_eeg_set.etc.recordingtime = mff_decodetime('2017-02-23T11:35:13.220824+01:00');"
+            "mff_eeg_set.etc.timezone = '+01:00';"
+        )
+    dataset = tmp_path / "edited.set"
+    left, right = tmp_path / "matlab.mff", tmp_path / "python.mff"
+    matlab_backend.eng.eval(
+        prepare
+        + "mff_eeg_set = eeg_checkset(mff_eeg_set);"
+        + f"save({_matlab_quote(str(dataset))}, '-struct', 'mff_eeg_set', '-v7');"
+        + f"mff_export(load({_matlab_quote(str(dataset))}, '-mat'), {_matlab_quote(str(left))});",
+        nargout=0,
+    )
+    PythonBackend().mff_export(pop_loadset(str(dataset)), right)
+    assert not list(folder_differences(left, right))
+
+
+@pytest.mark.parametrize("status,segment", [
+    (None, "<seg>"),
+    ("", '<seg status="">'),
+    (np.empty((0, 0)), "<seg>"),
+], ids=["missing", "empty_text", "empty_numeric"])
+def test_edited_epoch_xml(public_manifest, public_cache_dir, tmp_path, status, segment):
+    """Check 5.1 XML for two recorded epochs and a sensor without a position."""
+    source = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    eeg, _ = pop_epoch(pop_mffimport(source), ["DIN1"], [-0.1, 0.2])
+    for event in eeg["event"]:
+        assert "status" not in event
+        if status is not None:
+            event["status"] = status
+    for field in ("X", "Y", "Z", "sph_radius"):
+        eeg["chanlocs"][1][field] = None
+    output = tmp_path / "edited.mff"
+    PythonBackend().mff_export(eeg_checkset(eeg), output)
+    categories = (output / "categories.xml").read_text("utf-8")
+    assert categories.count(segment) == 2
+    coords = ET.parse(output / "coordinates.xml").findall(".//{*}sensor")
+    assert coords[1].findtext("{*}name") == "E2"
+    assert [coords[1].findtext("{*}" + axis) for axis in "xyz"] == ["0.0"] * 3
 
 
 def coordinate_errors(a, b):

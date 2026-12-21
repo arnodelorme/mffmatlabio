@@ -80,7 +80,6 @@ def mff_exportcategories(
             indtle = [i for i, ev in enumerate(events) if _is_empty_val(ev.get("begintime"))]
 
     tle_events = [events[i] for i in indtle]
-    has_status = bool(tle_events) and "status" in tle_events[0]
     has_backup = bool(tle_events) and "mffkeysbackup" in tle_events[0]
     srate_round = _matlab_round(srate)
 
@@ -104,7 +103,11 @@ def mff_exportcategories(
             evt_end_us = int(_matlab_round((lat - 1.0 + dur) / srate_round * 1000000.0))
 
             seg_name = "Average" if has_backup else _as_str(ev.get("type", ""))
-            status_val = _as_str(ev.get("status", "")) if has_status else ""
+            # Java distinguishes an empty char row (status="") from numeric [] (no attribute).
+            status = ev.get("status")
+            attrs = None
+            if not _is_empty_val(status) or np.asarray(status).dtype.kind in "US":
+                attrs = {"status": _as_str(status)}
 
             # Issue #67: clockstarttime on category segments is not written on export.
             seg_children: list[Any] = [
@@ -127,7 +130,7 @@ def mff_exportcategories(
             elif epoch_len_ref != ep_len_tmp:
                 raise ValueError("Epoch length export error")
 
-            seg_nodes.append(("seg", {"status": status_val}, seg_children))
+            seg_nodes.append(("seg", attrs, seg_children))
 
         cat_nodes.append(
             (

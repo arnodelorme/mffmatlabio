@@ -124,12 +124,13 @@ def _rotate_nosedir_to_plus_x(eeg: dict[str, Any]) -> dict[str, Any]:
 
     _, info, chans = eeg_checkchanlocs(chanlocs, {**chaninfo, "nosedir": "+X"})
     rotategrad = rotate / 180.0 * math.pi
-    factor = complex(math.cos(-rotategrad), math.sin(-rotategrad))
+    cosine, sine = math.cos(-rotategrad), math.sin(-rotategrad)
     for ch in chans:
         if _is_scalar_num(ch.get("X")) and _is_scalar_num(ch.get("Y")):
-            coord = complex(float(ch["Y"]), float(ch["X"])) * factor
-            ch["Y"] = float(coord.real)
-            ch["X"] = float(coord.imag)
+            # MATLAB rounds each product before adding. Complex multiplication can fuse them.
+            x, y = float(ch["X"]), float(ch["Y"])
+            ch["Y"] = y * cosine - x * sine
+            ch["X"] = y * sine + x * cosine
         if _is_scalar_num(ch.get("theta")):
             th = float(ch["theta"]) - rotate
             if th < -180.0:

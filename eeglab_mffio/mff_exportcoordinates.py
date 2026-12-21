@@ -19,6 +19,8 @@ from eeglab_mffio.mff_import import _is_scalar_num, _rotate_nosedir_to_plus_x
 def _format_java_float(val: float) -> str:
     """Format a 32-bit float identically to Java ``Float.toString((float) val)``."""
     f32 = np.float32(val)
+    if np.isnan(f32):
+        return "NaN"
     if f32 == 0.0:
         # Preserve -0.0 vs 0.0 sign bit as Java Float.toString does.
         return "-0.0" if np.copysign(1.0, f32) < 0 else "0.0"
@@ -69,7 +71,8 @@ def mff_exportcoordinates(eeg: dict[str, Any], mff_file: str | os.PathLike[str])
         for ch in chanlocs_no_pns
         if _is_scalar_num(ch.get("sph_radius"))
     ]
-    avg_radius = float(np.mean(radii)) if radii else 10.0
+    # Issue #76: MATLAB 5.1 scales by mean([]) when all spherical radii are empty.
+    avg_radius = float(np.mean(radii)) if radii else np.nan
     if abs(avg_radius - 10.0) < 2.0:
         avg_radius = 10.0
 
@@ -94,10 +97,11 @@ def mff_exportcoordinates(eeg: dict[str, Any], mff_file: str | os.PathLike[str])
             ("number", None, str(i_sensor)),
             ("type", None, str(s_type)),
         ]
-        if _is_scalar_num(ch.get("X")):
-            s_children.append(("x", None, _format_java_float(float(ch["X"]) * 10.0 / avg_radius)))
-            s_children.append(("y", None, _format_java_float(float(ch["Y"]) * 10.0 / avg_radius)))
-            s_children.append(("z", None, _format_java_float(float(ch["Z"]) * 10.0 / avg_radius)))
+        # Java writes all three default values when setX, setY and setZ are skipped.
+        positioned = _is_scalar_num(ch.get("X"))
+        for axis in "XYZ":
+            value = float(ch[axis]) * 10.0 / avg_radius if positioned else 0.0
+            s_children.append((axis.lower(), None, _format_java_float(value)))
         if _is_scalar_num(ch.get("identifier")):
             id_int = int(_matlab_round(float(ch["identifier"])))
             if id_int != 0:
