@@ -81,6 +81,10 @@ def mff_importsensorlayout(
     tilings_elem = child_element(root, "tilingSets")
     if tilings_elem is not None:
         for ts_elem in child_elements(tilings_elem, "tilingSet"):
+            # Java rejects a comma-separated tilingSet and 5.1 returns
+            # an empty layout (case 25). Threads do accept commas.
+            if "," in (ts_elem.text or ""):
+                return empty, True
             nums = _parse_number_list(ts_elem.text or "")
             val_arr = np.asarray(nums, dtype=np.float64) if nums else empty
             tilings_list.append({"value": val_arr})
