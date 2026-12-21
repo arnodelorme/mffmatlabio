@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import numpy as np
 import pytest
 
 import eeglab_mffio
@@ -90,7 +91,7 @@ def _resolve_requested_backends(option: str | None) -> list[str]:
         )
     if "python" in wanted and not has_python:
         missing.append(
-            "python (eeglab_mffio.mff_import is not implemented yet; scheduled for phase 2)"
+            "python (eeglab_mffio.mff_import is unavailable)"
         )
     if missing:
         raise pytest.UsageError(
@@ -112,6 +113,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     option = config.getoption("--backend")
     config._mff_backends = _resolve_requested_backends(option)  # type: ignore[attr-defined]
+    config._mff_parity = {}
     config._mff_roundtrip_records = {}  # type: ignore[attr-defined]
     config._mff_fileio_records = {}  # type: ignore[attr-defined]
 
@@ -197,8 +199,7 @@ class MatlabBackend:
         dataset = self._dataset_vars.get(id(eeg))
         if dataset is None:
             raise NotImplementedError(
-                "MatlabBackend.mff_export requires a dataset returned by MatlabBackend.mff_import "
-                "(exporting arbitrary Python dictionaries is phase 2)."
+                "MatlabBackend.mff_export requires a dataset returned by MatlabBackend.mff_import."
             )
         _, var_name = dataset
         out_path = Path(path).resolve()
@@ -270,17 +271,15 @@ class MatlabBackend:
 
 
 class PythonBackend:
-    """Placeholder wrapper for phase 2 pure-Python mff_import / mff_export."""
+    """Pure Python mff_import / mff_export."""
 
     name = "python"
 
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
-        fn = getattr(eeglab_mffio, "mff_import")
-        return fn(str(path))
+        return eeglab_mffio.mff_import(path)
 
     def mff_export(self, eeg: dict[str, Any], path: str | os.PathLike[str]) -> None:
-        fn = getattr(eeglab_mffio, "mff_export")
-        fn(eeg, str(path))
+        eeglab_mffio.mff_export(eeg, path)
 
     def clear_workspace_datasets(self) -> None:
         pass
@@ -334,7 +333,7 @@ def backend(request: pytest.FixtureRequest) -> MatlabBackend | PythonBackend:
     name = request.param
     if name == "none":
         pytest.skip(
-            "No MFF backend available (MATLAB engine / EEGLAB not found, and Python mff_import is phase 2)."
+            "No MFF backend available (MATLAB engine / EEGLAB not found, and Python mff_import is unavailable)."
         )
     if name == "matlab":
         inst: MatlabBackend = request.getfixturevalue("_matlab_backend_singleton")
@@ -352,7 +351,7 @@ def backend(request: pytest.FixtureRequest) -> MatlabBackend | PythonBackend:
 def matlab_backend(request: pytest.FixtureRequest) -> MatlabBackend:
     opt = request.config.getoption("--backend")
     if opt == "python":
-        pytest.skip("FieldTrip File-IO tests run only on the MATLAB backend.")
+        pytest.skip("This test requires the MATLAB backend.")
     if not _matlab_available():
         pytest.skip("MATLAB engine or EEGLAB_PATH is not available.")
     inst: MatlabBackend = request.getfixturevalue("_matlab_backend_singleton")
@@ -497,6 +496,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             encoding="utf-8",
         )
 
+    if session.config._mff_parity or rt_store:
+        write_verdicts(results_dir)
+
     fio_store: dict[str, list[FileioRecord]] = getattr(
         session.config, "_mff_fileio_records", {}
     )
@@ -523,3 +525,81 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             "\n".join(lines) + "\n",
             encoding="utf-8",
         )
+
+
+def parity_transfer(value: Any) -> Any:
+    """Unify MAT reader and EEGPrep containers only for cross-runtime comparisons."""
+    # pop_loadset squeezes scalar structures, and returns empty strings/cells
+    # as 0x0 or 1x0 arrays. EEGPrep also uses None for unset channel fields.
+    if value is None or (isinstance(value, np.ndarray) and not value.size):
+        return ""
+    if isinstance(value, dict):
+        return {k: parity_transfer(v) for k, v in value.items()} if value else ""
+    if isinstance(value, (list, tuple)) or (isinstance(value, np.ndarray) and value.dtype == object):
+        return [parity_transfer(v) for v in value] if len(value) else ""
+    return value
+
+
+def parity_dataset(eeg):
+    result = parity_transfer(eeg)
+    subject = result["etc"]["subject"]
+    if isinstance(subject, dict) and isinstance(subject["fields"], dict):
+        subject["fields"] = [subject["fields"]]
+    # With one event in each epoch, MATLAB stores the backup as a char
+    # row (case 30). EEGPrep always uses a list of strings, even for one.
+    for epoch in result["epoch"]:
+        backup = epoch.get("eventmffkeysbackup")
+        if isinstance(backup, str):
+            epoch["eventmffkeysbackup"] = [backup]
+    return result
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Keep actual pytest verdicts (including strict XFAIL) across separate runs."""
+    report = (yield).get_result()
+    if report.when != "call" or item.originalname not in ("test_mff_roundtrip", "test_parity"):
+        return
+    if report.skipped and not hasattr(report, "wasxfail"):
+        return  # Offline public tests have no new result for private recordings.
+    params = item.callspec.params
+    case = params["case"]
+    target = params.get("backend", "parity")
+    if target == "parity":
+        if case.index not in item.config._mff_parity:
+            return
+        result = item.config._mff_parity[case.index]
+    else:
+        result = {"status": "xfail" if hasattr(report, "wasxfail") else report.outcome}
+    folder = REPO_ROOT / "tests" / "results" / target
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{case.index}.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result), encoding="utf-8")
+    tmp.replace(path)
+
+
+def write_verdicts(folder):
+    from collections import Counter
+    import math
+    from tests.mff_files import MFF_FILES
+
+    rows = ["| Case | MATLAB round trip | Python round trip | Parity | Max abs Δ (µV) |",
+            "|---:|---|---|---|---:|"]
+    histogram = Counter()
+    for case in MFF_FILES:
+        def load_result(target):
+            path = folder / target / f"{case.index}.json"
+            return json.loads(path.read_text("utf-8")) if path.exists() else {"status": "unrun"}
+
+        matlab, python, parity = map(load_result, ("matlab", "python", "parity"))
+        uv = parity.get("uv")
+        if uv is not None:
+            histogram["zero" if uv == 0 else math.floor(math.log10(uv))] += 1
+        rows.append(f"| {case.index} | {matlab['status']} | {python['status']} | "
+                    f"{parity['status']} | {uv if uv is not None else 'unmeasured'} |")
+    rows.extend(["", "Maximum absolute sample difference per import (µV)", "",
+                 f"* Exactly 0 µV in {histogram.pop('zero', 0)} cases"])
+    for power, count in sorted(histogram.items()):
+        rows.append(f"* [10^{power}, 10^{power + 1}) µV in {count} cases")
+    (folder / "verdicts.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
