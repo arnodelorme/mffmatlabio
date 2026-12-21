@@ -14,6 +14,7 @@ import pytest
 
 import eeglab_mffio
 from tests.conftest import PUBLIC_MANIFEST_PATH, ensure_public_mff_folder
+from tests.eeg_compare import matlab_isequal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_REF_DIR = REPO_ROOT / "tests" / "data" / "public_reference"
@@ -265,3 +266,25 @@ def test_public_mff_python_roundtrip(
         assert _as_str(e2.get("begintime")) == begin
         for key in ("type", "code", "mffkeys", "epoch", "duration"):
             assert _as_str(e2.get(key)) == _as_str(e1.get(key)), key
+
+
+def test_python_import_preserves_mixed_case_resources(public_manifest, public_cache_dir, tmp_path):
+    """Import the same recorded data under alternate MFF resource names."""
+    cached = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    folder = shutil.copytree(cached, tmp_path / cached.name)
+    (folder / "epochs.xml").rename(folder / "Epoch.XML")
+    (folder / "info1.xml").rename(folder / "INFO1.XML")
+    events = next(folder.glob("Events_*.xml"))
+    events.rename(folder / events.name.upper())
+
+    def hashes():
+        return {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in folder.iterdir() if f.is_file()}
+
+    original = eeglab_mffio.mff_import(cached)
+    before = hashes()
+    imported = eeglab_mffio.mff_import(folder, correct_events=True)
+    assert hashes() == before
+    assert_array_equal(imported["data"], original["data"])
+    assert matlab_isequal(imported["event"], original["event"])
+    assert matlab_isequal(imported["etc"]["info1"], original["etc"]["info1"])
+    assert eeglab_mffio.mff_importepochs(folder) == eeglab_mffio.mff_importepochs(cached)

@@ -57,6 +57,9 @@ EEG, com = pop_mffimport("recording.mff", typefield="code", return_com=True)
 pop_mffexport(EEG, "exported.mff")
 ```
 
+Use a new output path. Like MATLAB 5.1, the exporter replaces any existing
+MFF folder at the destination.
+
 # Tests
 -------
 Run the test suite with a Python 3.12+ environment providing `eegprep>=0.6.0`,
@@ -64,6 +67,7 @@ Run the test suite with a Python 3.12+ environment providing `eegprep>=0.6.0`,
 and cross-parity runs):
 
 ```bash
+# Use a disposable copy. MATLAB 5.1 may rewrite input XML.
 rclone copy GDrive:EGI/MFF_Files /path/to/data/MFF_Files
 export MFF_TEST_DATA=/path/to/data
 export EEGLAB_PATH=/path/to/eeglab
@@ -79,6 +83,14 @@ PYTHONPATH=. python -m pytest tests --backend matlab -m fileio -q
 # 3. Cross-parity between MATLAB R2025b and Python across all 63 files
 PYTHONPATH=. python -m pytest tests/test_parity.py --backend both -q
 ```
+
+The three runs share per-case results in `tests/results/`. The last run writes
+`verdicts.md` with the most recent measurements. Start with an empty results
+directory for a new comparison. Cases use the numbering in `tests/mff_files.py`.
+Case 57 repeats case 27. A strict xfail confirms a known 5.1 export defect.
+Parity checks the imports, both cross reads, binary hashes and parsed XML.
+The MATLAB version stamp and measured coordinate differences are listed in
+`PARITY_EXPECTED`.
 
 # Revision history
 ----------------
