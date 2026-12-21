@@ -53,9 +53,8 @@ def mff_importinfon(mff_file: str | os.PathLike[str], index: int) -> dict[str, A
         sensor_layout = child_text(kind_elem, "sensorLayoutName")
         if sensor_layout:
             type_info["sensorLayoutName"] = sensor_layout
-        ref_scheme = child_text(kind_elem, "referenceScheme")
-        if ref_scheme:
-            type_info["referenceScheme"] = ref_scheme
+        # 5.1 tests tmp.referenceScheme (not getReferenceScheme) inside
+        # a try block. Java leaves this field absent even for a named reference.
         if kind_name == "PNSData":
             type_info["pnsSetName"] = child_text(kind_elem, "pnsSetName")
 

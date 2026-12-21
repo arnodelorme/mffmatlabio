@@ -116,19 +116,22 @@ def mff_exportevents(eeg: dict[str, Any], mff_file: str | os.PathLike[str]) -> N
                             ("relativeBeginTime", None, "0"),
                             ("duration", None, str(dur_int)),
                             ("code", None, code),
-                            ("label", None, label),
-                            ("description", None, desc),
-                            ("sourceDevice", None, src),
+                            *[node for field, node in (
+                                ("label", ("label", None, label)),
+                                ("description", ("description", None, desc)),
+                                ("sourcedevice", ("sourceDevice", None, src)),
+                            ) if field in ev],
                             ("segmentationEvent", None, "false"),
                             ("keys", None, key_children),
                         ],
                     )
                 )
 
-        root_children: list[Any] = [
-            ("name", None, track_name),
-            ("trackType", None, track_type),
-            *ev_nodes,
-        ]
+        root_children: list[Any] = []
+        if has_name and uname:
+            root_children.append(("name", None, track_name))
+        if track_type:
+            root_children.append(("trackType", None, track_type))
+        root_children.extend(ev_nodes)
         xml_bytes = serialize_java_xml("eventTrack", "http://www.egi.com/event_mff", root_children)
         out_path.write_bytes(xml_bytes)

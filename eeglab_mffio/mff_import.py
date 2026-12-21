@@ -16,7 +16,7 @@ import numpy as np
 
 from eeglab_mffio.mff_encodetime import _matlab_round
 from eeglab_mffio.mff_importcategories import _homogenize_struct_list, mff_importcategories
-from eeglab_mffio.mff_importcoordinates import mff_importcoordinates
+from eeglab_mffio.mff_importcoordinates import _cart2all, mff_importcoordinates
 from eeglab_mffio.mff_importepochs import mff_importepochs
 from eeglab_mffio.mff_importevents import mff_importevents
 from eeglab_mffio.mff_importinfo import mff_importinfo
@@ -245,7 +245,7 @@ def mff_import(
     # 4. Import coordinates.xml and pnsSet.xml
     chanlocs, ref_list, _ = mff_importcoordinates(folder)
     eeg["chanlocs"] = chanlocs
-    eeg["ref"] = " ".join(ref_list)
+    eeg["ref"] = " ".join(ref_list) or "common"
     eeg["urchanlocs"] = deepcopy(chanlocs) if chanlocs else empty_arr
 
     pnschans, _ = mff_importpnsset(folder)
@@ -283,6 +283,12 @@ def mff_import(
         eeg["chanlocs"] = _homogenize_struct_list(chan_list)
 
     if len(eeg["chanlocs"]) == eeg["data"].shape[0]:
+        if not chanlocs and pnschans:
+            # The private channel check also fills empty location fields for PNS-only data.
+            for ch in eeg["chanlocs"]:
+                for field in ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi",
+                              "sph_radius", "ref", "urchan"):
+                    ch.setdefault(field, None)
         eeg = pop_chanedit(eeg, "nosedir", "+Y")
         eeg = _rotate_nosedir_to_plus_x(eeg)
     if not isinstance(eeg.get("chaninfo"), dict):
@@ -438,6 +444,18 @@ def mff_import(
     if raw_chans is not None and len(raw_chans) > 0 and len(raw_chans) != int(eeg["nbchan"]):
         eeg["chanlocs"] = []
         eeg["chaninfo"] = {}
+
+    if npns and chanlocs and len(eeg["chanlocs"]):
+        # With incomplete PNS locations private/eeg_checkchanlocs.m runs
+        # cart2all again after rotation, restoring BESA angles on the full cap.
+        for ch in [*eeg["chanlocs"], *eeg["chaninfo"].get("nodatchans", [])]:
+            if _is_scalar_num(ch.get("X")):
+                _cart2all(ch)
+            else:
+                ch["sph_theta_besa"] = ch["sph_phi_besa"] = None
+
+    # private/eeg_checkset.m keeps this copy even if there is no ICA.
+    eeg["chaninfo"]["icachansind"] = eeg["icachansind"]
 
     if int(eeg.get("trials", 1)) == 1 and saved_xmin != 0.0:
         eeg["xmin"] = saved_xmin

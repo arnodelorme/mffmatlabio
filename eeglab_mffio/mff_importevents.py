@@ -60,6 +60,10 @@ def mff_importevents(
         if not ev_elems:
             continue
 
+        # 5.1 preallocates events(nevents).description without a track offset.
+        if len(ev_elems) <= len(events):
+            events[len(ev_elems) - 1]["description"] = ""
+
         for ev_elem in ev_elems:
             begin_time = _pad_short_timezone(child_text(ev_elem, "beginTime").strip())
             class_id = child_text(ev_elem, "classID") or child_text(ev_elem, "classid") or "EVNT"

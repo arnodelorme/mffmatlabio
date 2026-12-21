@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
 
@@ -15,6 +16,23 @@ from eeglab_mffio._xml import (
     find_mff_file,
     parse_mff_xml,
 )
+
+
+def _cart2all(ch):
+    """Follow private/convertlocs.m including its last sph2cart operation."""
+    # EEGPrep's degree wrapping and np.radians round differently at the
+    # fiducials and vertex. The resulting tiny XYZ values survive XML export.
+    x, y, z = ch["X"], ch["Y"], ch["Z"]
+    ch["sph_theta"] = math.atan2(y, x) / math.pi * 180
+    ch["sph_phi"] = math.atan2(z, math.hypot(x, y)) / math.pi * 180
+    ch["sph_radius"] = math.sqrt(x * x + y * y + z * z)
+    ch.update(convertlocs(ch, "sph2all"))
+    theta = ch["sph_theta"] / 180 * math.pi
+    phi = ch["sph_phi"] / 180 * math.pi
+    horizontal = ch["sph_radius"] * math.cos(phi)
+    ch["X"] = horizontal * math.cos(theta)
+    ch["Y"] = horizontal * math.sin(theta)
+    ch["Z"] = ch["sph_radius"] * math.sin(phi)
 
 
 def mff_importcoordinates(
@@ -83,7 +101,7 @@ def mff_importcoordinates(
         for ch in chanlocs:
             ch["ref"] = ref_concat if ch["type"].upper() == "EEG" else ""
 
-    if chanlocs:
-        chanlocs = convertlocs(chanlocs, "cart2all")
+    for ch in chanlocs:
+        _cart2all(ch)
 
     return chanlocs, reference, True
