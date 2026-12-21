@@ -60,6 +60,7 @@ function make_matlab_reference(publicEgiDir, outDir)
     ref.matlab_version = matlabVer;
     ref.plugin_version = pluginVer;
 
+    recTime17 = '';
     try
       EEG = mff_import(tmpCopy);
       ref.error = [];
@@ -71,22 +72,92 @@ function make_matlab_reference(publicEgiDir, outDir)
       ref.trials = double(EEG.trials);
       ref.xmin = double(EEG.xmin);
       ref.xmax = double(EEG.xmax);
+      if ischar(EEG.ref)
+        ref.ref = EEG.ref;
+      else
+        ref.ref = '';
+      end
+      ref.n_epochs = double(length(EEG.epoch));
+
+      if isfield(EEG.etc, 'timezone') && ischar(EEG.etc.timezone)
+        ref.etc_timezone = EEG.etc.timezone;
+      else
+        ref.etc_timezone = '';
+      end
+      ref.etc_mffversion = double(EEG.etc.mffversion);
+      recTime17 = sprintf('%.17g', double(EEG.etc.recordingtime));
+      ref.etc_recordingtime = '__REC_TIME_17__';
 
       if isempty(EEG.chanlocs)
         ref.chan_labels = {};
+        ref.chan_types = {};
+        ref.chan_X = {};
+        ref.chan_Y = {};
+        ref.chan_Z = {};
       else
+        nLoc = length(EEG.chanlocs);
         ref.chan_labels = {EEG.chanlocs.labels};
+        cTypes = cell(1, nLoc);
+        cX = cell(1, nLoc);
+        cY = cell(1, nLoc);
+        cZ = cell(1, nLoc);
+        for iLoc = 1:nLoc
+          if isfield(EEG.chanlocs, 'type') && ischar(EEG.chanlocs(iLoc).type)
+            cTypes{iLoc} = EEG.chanlocs(iLoc).type;
+          else
+            cTypes{iLoc} = '';
+          end
+          if isfield(EEG.chanlocs, 'X') && ~isempty(EEG.chanlocs(iLoc).X)
+            cX{iLoc} = double(EEG.chanlocs(iLoc).X);
+          else
+            cX{iLoc} = [];
+          end
+          if isfield(EEG.chanlocs, 'Y') && ~isempty(EEG.chanlocs(iLoc).Y)
+            cY{iLoc} = double(EEG.chanlocs(iLoc).Y);
+          else
+            cY{iLoc} = [];
+          end
+          if isfield(EEG.chanlocs, 'Z') && ~isempty(EEG.chanlocs(iLoc).Z)
+            cZ{iLoc} = double(EEG.chanlocs(iLoc).Z);
+          else
+            cZ{iLoc} = [];
+          end
+        end
+        ref.chan_types = cTypes;
+        ref.chan_X = cX;
+        ref.chan_Y = cY;
+        ref.chan_Z = cZ;
       end
 
       evList = cell(1, length(EEG.event));
       for iEv = 1:length(EEG.event)
         evObj = struct();
-        evObj.type = EEG.event(iEv).type;
+        evObj.type = char_or_empty(EEG.event(iEv).type);
         evObj.latency = double(EEG.event(iEv).latency);
         if isfield(EEG.event, 'duration') && ~isempty(EEG.event(iEv).duration)
           evObj.duration = double(EEG.event(iEv).duration);
         else
           evObj.duration = [];
+        end
+        if isfield(EEG.event, 'begintime')
+          evObj.begintime = char_or_empty(EEG.event(iEv).begintime);
+        else
+          evObj.begintime = '';
+        end
+        if isfield(EEG.event, 'code')
+          evObj.code = char_or_empty(EEG.event(iEv).code);
+        else
+          evObj.code = '';
+        end
+        if isfield(EEG.event, 'mffkeys')
+          evObj.mffkeys = char_or_empty(EEG.event(iEv).mffkeys);
+        else
+          evObj.mffkeys = '';
+        end
+        if isfield(EEG.event, 'epoch') && ~isempty(EEG.event(iEv).epoch)
+          evObj.epoch = double(EEG.event(iEv).epoch);
+        else
+          evObj.epoch = [];
         end
         evList{iEv} = evObj;
       end
@@ -115,6 +186,9 @@ function make_matlab_reference(publicEgiDir, outDir)
     end
 
     txt = jsonencode(ref, 'PrettyPrint', true);
+    if ~isempty(recTime17)
+      txt = strrep(txt, '"__REC_TIME_17__"', recTime17);
+    end
     outJson = fullfile(outDir, [stem '.json']);
     fid = fopen(outJson, 'w');
     if fid == -1
@@ -122,6 +196,16 @@ function make_matlab_reference(publicEgiDir, outDir)
     end
     fwrite(fid, [txt newline], 'char');
     fclose(fid);
+  end
+end
+
+function s = char_or_empty(val)
+  if ischar(val)
+    s = val;
+  elseif isnumeric(val) && ~isempty(val)
+    s = num2str(val);
+  else
+    s = '';
   end
 end
 

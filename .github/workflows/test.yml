@@ -19,11 +19,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Until EEGPrep 0.6.0 (the first with plugins) is on PyPI, test against develop, which has them since sccn/eegprep#1135. Use PyPI once 0.6.0 is released.
-      - run: python -m pip install "eegprep @ git+https://github.com/sccn/eegprep@develop"
+      - run: python -m pip install "eegprep>=0.6.0"
       - run: python -m pip install -e ".[test]"
+      # Note: eegprep-check-plugin is omitted here until sccn/eegprep#1290 removes
+      # EEGPrep 0.6.0's built-in pop_mffimport name/menu entry.
       - run: python -m pytest
-      - name: The wheel holds the Python package only
+      - name: The wheel holds the Python package, manifest, and help pages only
         shell: bash
         run: |
           python -m pip install build
@@ -33,7 +34,10 @@ jobs:
           from zipfile import ZipFile
           wheel, = Path("dist").glob("*.whl")
           with ZipFile(wheel) as archive:
-              names = archive.namelist()
+              names = set(archive.namelist())
               assert "eeglab_mffio/__init__.py" in names
+              assert "eeglab_mffio/eeglab_plugin.json" in names
+              assert "eeglab_mffio/help/pop_mffimport.md" in names
+              assert "eeglab_mffio/help/pop_mffexport.md" in names
               assert not any(n.startswith("tests/") or n.endswith((".m", ".jar")) for n in names)
           PY
