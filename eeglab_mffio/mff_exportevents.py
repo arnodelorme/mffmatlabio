@@ -11,7 +11,7 @@ import numpy as np
 
 from eeglab_mffio._xml import serialize_java_xml
 from eeglab_mffio.mff_decodetime import mff_decodetime
-from eeglab_mffio.mff_encodetime import _matlab_round, mff_encodetime
+from eeglab_mffio.mff_encodetime import mff_encodetime
 from eeglab_mffio.mff_exportcategories import _build_key_nodes
 from eeglab_mffio.mff_exportepochs import _num_or_zero
 from eeglab_mffio.mff_exportsubject import _as_str, _as_struct_list
@@ -93,7 +93,9 @@ def mff_exportevents(eeg: dict[str, Any], mff_file: str | os.PathLike[str]) -> N
             if not has_name or all_names[idx].lower() == uname.lower():
                 code = _as_str(ev["code"]) if "code" in ev else _matlab_num2str(ev.get("type", ""))
                 desc = _as_str(ev.get("description", "")) if "description" in ev else ""
-                dur_int = int(_matlab_round(_num_or_zero(ev.get("duration")))) if "duration" in ev else 0
+                # MATLAB passes duration directly to Java setDuration(long).
+                duration = _num_or_zero(ev.get("duration"))
+                dur_int = 0 if np.isnan(duration) else int(duration)
                 label = _as_str(ev.get("label", "")) if "label" in ev else ""
                 src = _as_str(ev.get("sourcedevice", "")) if "sourcedevice" in ev else ""
 

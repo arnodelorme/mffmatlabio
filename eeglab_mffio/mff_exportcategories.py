@@ -100,7 +100,8 @@ def mff_exportcategories(
             beg_us = int(_matlab_round((ep_idx - 1.0) * pnts / srate_round * 1000000.0))
             end_us = int(_matlab_round(ep_idx * pnts / srate_round * 1000000.0))
             evt_beg_us = int(_matlab_round((lat - 1.0) / srate_round * 1000000.0))
-            evt_end_us = int(_matlab_round((lat - 1.0 + dur) / srate_round * 1000000.0))
+            # MATLAB rounds the end time before Java converts NaN to zero.
+            evt_end_us = 0 if np.isnan(dur) else int(_matlab_round((lat - 1.0 + dur) / srate_round * 1000000.0))
 
             seg_name = "Average" if has_backup else _as_str(ev.get("type", ""))
             # Java distinguishes an empty char row (status="") from numeric [] (no attribute).

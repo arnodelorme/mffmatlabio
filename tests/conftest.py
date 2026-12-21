@@ -295,10 +295,10 @@ def matlab_engine() -> Any:
     eeglab_dir = _eeglab_dir()
     assert eeglab_dir is not None
 
-    eng = matlab.engine.start_matlab()
+    eng = matlab.engine.start_matlab("-nodisplay")
     try:
         eng.addpath(str(eeglab_dir), nargout=0)
-        eng.eval("eeglab nogui;", nargout=0)
+        eng.eval("eeglab('nogui');", nargout=0)
         eng.eval("set(0, 'DefaultFigureVisible', 'off');", nargout=0)
         # Put this repository ahead of EEGLAB's own plugins/mffmatlabio folder.
         eng.addpath(str(REPO_ROOT), "-begin", nargout=0)

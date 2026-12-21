@@ -111,17 +111,21 @@ def test_removed_channel_parity(public_manifest, public_cache_dir, tmp_path, mat
     assert not list(folder_differences(left, right))
 
 
-@pytest.mark.parametrize("edit", ["epoch", "reject", "eeglab_data_epochs_ica", "eeglab_data"])
+@pytest.mark.parametrize("edit", [
+    "epoch", "reject", "duration", "epoch_duration", "eeglab_data_epochs_ica", "eeglab_data",
+])
 def test_export_from_set(edit, matlab_backend, public_manifest, public_cache_dir, tmp_path):
     """Export the same edited or native EEGLAB dataset in both runtimes."""
-    if edit in ("epoch", "reject"):
+    if edit in ("epoch", "reject", "duration", "epoch_duration"):
         source = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
         copied = shutil.copytree(source, tmp_path / source.name)
         prepare = f"mff_eeg_set = pop_mffimport({{{_matlab_quote(str(copied))}}}, {{'code'}}, 0, 0);"
-        if edit == "epoch":
+        if edit in ("epoch", "epoch_duration"):
             prepare += "mff_eeg_set = pop_epoch(mff_eeg_set, {'DIN1'}, [-0.1 0.2], 'epochinfo', 'yes');"
-        else:
+        elif edit == "reject":
             prepare += "mff_eeg_set = eeg_eegrej(mff_eeg_set, [2000 2500]);"
+        if edit in ("duration", "epoch_duration"):
+            prepare += "mff_eeg_set.event(1).duration = 1.5; mff_eeg_set.event(2).duration = NaN;"
     else:
         sample = Path(os.environ["EEGLAB_PATH"]) / "sample_data" / f"{edit}.set"
         if not sample.is_file():
@@ -167,6 +171,36 @@ def test_edited_epoch_xml(public_manifest, public_cache_dir, tmp_path, status, s
     coords = ET.parse(output / "coordinates.xml").findall(".//{*}sensor")
     assert coords[1].findtext("{*}name") == "E2"
     assert [coords[1].findtext("{*}" + axis) for axis in "xyz"] == ["0.0"] * 3
+
+
+@pytest.mark.parametrize("durations,expected", [
+    ([0.4, 0.5, 1.5, 2.5, -0.5, -1.5, 2.49999, 1000000.5], [0, 0, 1, 2, 0, -1, 2, 1000000]),
+    ([1000, np.nan, 1000, 1000, np.nan, 1000, 1000, 1000], [1000, 0, 1000, 1000, 0, 1000, 1000, 1000]),
+], ids=["fractional", "missing"])
+def test_event_duration_xml(public_manifest, public_cache_dir, tmp_path, durations, expected):
+    """Compare the complete duration sequence with the MATLAB 5.1 export."""
+    source = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    eeg = pop_mffimport(source)
+    for event, duration in zip(eeg["event"], durations, strict=True):
+        event["duration"] = duration
+    output = tmp_path / "edited.mff"
+    PythonBackend().mff_export(eeg_checkset(eeg), output)
+    track = ET.parse(output / "Events_exported_from_EEGLAB.xml")
+    assert [node.text for node in track.findall(".//{*}duration")] == list(map(str, expected))
+
+
+def test_epoch_duration_xml(public_manifest, public_cache_dir, tmp_path):
+    """MATLAB keeps fractional samples when computing category end times."""
+    source = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    eeg, _ = pop_epoch(pop_mffimport(source), ["DIN1"], [-0.1, 0.2])
+    eeg["event"][0]["duration"] = 1.5
+    eeg["event"][1]["duration"] = np.nan
+    output = tmp_path / "edited.mff"
+    PythonBackend().mff_export(eeg_checkset(eeg), output)
+    segments = ET.parse(output / "categories.xml").findall(".//{*}seg")
+    assert [(seg.findtext("{*}evtBegin"), seg.findtext("{*}evtEnd")) for seg in segments] == [
+        ("100000", "101500"), ("400000", "0"),
+    ]
 
 
 def test_mixed_category_status(data_root, tmp_path):
