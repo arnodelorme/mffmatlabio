@@ -114,6 +114,13 @@ def pop_mffimport(
                 np.arange(int(eeg["pnts"]), dtype=np.float64) / float(eeg["srate"]) + saved_xmin
             ) * 1000.0
 
+        # EEGPrep uses None for missing coordinates. SET files require MATLAB
+        # empty arrays, including the optional zero-based urchan index.
+        for ch in [*eeg["chanlocs"], *eeg["chaninfo"].get("nodatchans", [])]:
+            for key, value in ch.items():
+                if value is None:
+                    ch[key] = np.empty((0, 0))
+
         if savedata:
             set_out = f"{fp[:-4]}.set" if fp.lower().endswith(".mff") else f"{fp}.set"
             eeg = pop_saveset(eeg, set_out)

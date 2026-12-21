@@ -5,8 +5,10 @@ from __future__ import annotations
 import importlib
 import json
 from pathlib import Path
+import shutil
 from typing import Any
 
+from eegprep import pop_loadset
 from eegprep.extension_manifest import parse_plugin_manifest
 import numpy as np
 from numpy.testing import assert_array_equal
@@ -53,7 +55,7 @@ def test_pop_mffimport_and_pop_mffexport_on_public_file(
     eeg, com_in = pop_mffimport(src, typefield=["code", "label"], return_com=True)
     assert eeg["saved"] == "justloaded"
     assert len(eeg["urevent"]) == len(eeg["event"])
-    assert com_in.startswith("EEG = pop_mffimport(")
+    assert com_in == f"EEG = pop_mffimport({{'{src}'}},{{'code','label'}},0,0);"
     assert com_in in eeg["history"]
 
     out_mff = tmp_path / "plugin_exported.mff"
@@ -69,3 +71,12 @@ def test_pop_mffimport_and_pop_mffexport_on_public_file(
     multi, com_multi = pop_mffimport([src, out_mff], return_com=True)
     assert isinstance(multi, list) and len(multi) == 2
     assert com_multi.startswith("EEG = pop_mffimport({")
+
+
+def test_pop_mffimport_savedata(public_manifest, public_cache_dir, tmp_path):
+    cached = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
+    source = shutil.copytree(cached, tmp_path / cached.name)
+    eeg = pop_mffimport(source, savedata=1)
+    again = pop_loadset(str(source.with_suffix(".set")))
+    assert_array_equal(eeg["data"], again["data"])
+    assert [event["urevent"] for event in again["event"]] == list(range(len(eeg["event"])))
