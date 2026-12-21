@@ -27,6 +27,74 @@ from eeglab_mffio.mff_importsignal import mff_importsignal
 from eeglab_mffio.mff_importsubject import mff_importsubject
 
 
+_MATLAB_EEG_KEY_ORDER = (
+    "setname",
+    "filename",
+    "filepath",
+    "subject",
+    "group",
+    "condition",
+    "session",
+    "comments",
+    "nbchan",
+    "trials",
+    "pnts",
+    "srate",
+    "xmin",
+    "xmax",
+    "times",
+    "data",
+    "icaact",
+    "icawinv",
+    "icasphere",
+    "icaweights",
+    "icachansind",
+    "chanlocs",
+    "urchanlocs",
+    "chaninfo",
+    "ref",
+    "event",
+    "urevent",
+    "eventdescription",
+    "epoch",
+    "epochdescription",
+    "reject",
+    "stats",
+    "specdata",
+    "specicaact",
+    "splinefile",
+    "icasplinefile",
+    "dipfit",
+    "history",
+    "saved",
+    "etc",
+)
+
+
+def _is_empty_field(val: Any) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, str):
+        return val == ""
+    if isinstance(val, np.ndarray):
+        return val.size == 0
+    return False
+
+
+def _homogenize_matlab_structs(items: list[dict[str, Any]], empty_arr: np.ndarray) -> list[dict[str, Any]]:
+    """Fill missing struct fields with 0x0 float64 [], matching MATLAB struct(end+1).fld = val."""
+    if not items:
+        return items
+    ordered_keys: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        for key in item.keys():
+            if key not in seen:
+                seen.add(key)
+                ordered_keys.append(key)
+    return [{key: item.get(key, empty_arr) for key in ordered_keys} for item in items]
+
+
 def _is_scalar_num(val: Any) -> bool:
     if val is None or isinstance(val, (bool, str)):
         return False
@@ -245,21 +313,51 @@ def mff_import(
         eeg["pnts"] = int(_matlab_round(epoch_len / 1000000.0 * srate))
         last_ori_event_index = len(events)
 
+        # Reproduce mff_import.m lines 279-295 literally, including its catch-block
+        # catCont(end+1).(field) loop when categories have dissimilar key fields.
         cat_cont_raw: list[dict[str, Any]] = []
+        current_key_set: set[str] | None = None
         for c in cat:
+            cat_tmp: list[dict[str, Any]] = []
             for tr in c["trials"]:
                 tr_copy = deepcopy(tr)
+                # Ensure 'name' is present (c['trials'] already starts with 'name').
                 tr_copy["name"] = c["name"]
-                cat_cont_raw.append(tr_copy)
-        cat_cont = sorted(_homogenize_struct_list(cat_cont_raw), key=lambda t: float(t["begintime"]))
+                cat_tmp.append(tr_copy)
+            if not cat_tmp:
+                continue
+            tmp_keys = list(cat_tmp[0].keys())
+            tmp_key_set = set(tmp_keys)
+            if current_key_set is None or current_key_set == tmp_key_set:
+                cat_cont_raw.extend(cat_tmp)
+                current_key_set = tmp_key_set if current_key_set is None else current_key_set
+            else:
+                for tr_item in cat_tmp:
+                    for fld in tmp_keys:
+                        cat_cont_raw.append({fld: tr_item[fld]})
+                current_key_set |= tmp_key_set
+
+        cat_cont_full = _homogenize_matlab_structs(cat_cont_raw, empty_arr)
+        beg_values = np.asarray(
+            [float(t["begintime"]) for t in cat_cont_full if _is_scalar_num(t.get("begintime"))],
+            dtype=np.float64,
+        )
+        cat_order = np.argsort(beg_values, kind="stable")
+        cat_cont = [cat_cont_full[int(i)] for i in cat_order]
 
         excluded_trial_fields = {"name", "begintime", "endtime", "eventbegin", "eventend"}
         for i_bound in range(len(cont)):
             trial = cat_cont[i_bound]
+            if _is_scalar_num(trial.get("eventend")) and _is_scalar_num(trial.get("eventbegin")):
+                ev_dur: Any = (
+                    (float(trial["eventend"]) - float(trial["eventbegin"])) / 1000000.0 * srate
+                )
+            else:
+                ev_dur = empty_arr
             new_ev: dict[str, Any] = {
                 "type": trial["name"],
                 "latency": -float(eeg["xmin"]) * srate + 1.0 + float(eeg["pnts"]) * i_bound,
-                "duration": (trial["eventend"] - trial["eventbegin"]) / 1000000.0 * srate,
+                "duration": ev_dur,
                 "epoch": i_bound + 1,
             }
             # MATLAB setdiff(fields(trial), ...) returns remaining field names sorted in ASCII order.
@@ -306,6 +404,8 @@ def mff_import(
     events = _homogenize_struct_list(events)
     eeg["event"] = events
 
+    saved_xmin = float(eeg["xmin"])
+
     if len(eeg["event"]) > 0:
         if any(ev.get("latency", "") == "" or ev.get("latency") is None for ev in eeg["event"]):
             raise ValueError("Some empty event latency")
@@ -321,6 +421,10 @@ def mff_import(
         eeg["event"] = sorted_events
 
         if check_event_consistency:
+            # private/eeg_checkset.m:366 replaces empty event.type with 'empty'.
+            for ev in eeg["event"]:
+                if _is_empty_field(ev.get("type")):
+                    ev["type"] = "empty"
             eeg = eeg_checkset(eeg, "eventconsistency")
 
     try:
@@ -329,7 +433,31 @@ def mff_import(
         eeg["pnts"] = int(eeg["data"].shape[1])
         eeg["trials"] = int(eeg["data"].shape[2]) if eeg["data"].ndim == 3 else 1
 
+    # Match private/eeg_checkset.m:1118 (wipe mismatched chanlocs) and single-trial xmin.
+    raw_chans = eeg.get("chanlocs")
+    if raw_chans is not None and len(raw_chans) > 0 and len(raw_chans) != int(eeg["nbchan"]):
+        eeg["chanlocs"] = []
+        eeg["chaninfo"] = {}
+
+    if int(eeg.get("trials", 1)) == 1 and saved_xmin != 0.0:
+        eeg["xmin"] = saved_xmin
+        eeg["xmax"] = saved_xmin + (int(eeg["pnts"]) - 1.0) / float(eeg["srate"])
+
+    ev_list = eeg.get("event")
+    if ev_list is not None and len(ev_list) > 0:
+        n_ev_fields = len(ev_list[0])
+        eeg["eventdescription"] = np.asarray([""] * n_ev_fields, dtype=object)
+    else:
+        eeg["eventdescription"] = np.empty((0,), dtype=object)
+
     if eeg["data"].dtype != np.float32:
         eeg["data"] = np.asarray(eeg["data"], dtype=np.float32)
 
-    return eeg
+    ordered: dict[str, Any] = {}
+    for key in _MATLAB_EEG_KEY_ORDER:
+        if key in eeg:
+            ordered[key] = eeg[key]
+    for key, val in eeg.items():
+        if key not in ordered:
+            ordered[key] = val
+    return ordered

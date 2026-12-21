@@ -23,9 +23,15 @@ test = ["pytest"]
 [project.urls]
 Repository = "https://github.com/arnodelorme/mffmatlabio"
 
+[project.entry-points."eeglab.plugins"]
+mffio = "eeglab_mffio:eeglab_plugin.json"
+
 # The MATLAB plugin sits at the root of this repository: name the Python package explicitly.
 [tool.setuptools]
 packages = ["eeglab_mffio"]
+
+[tool.setuptools.package-data]
+eeglab_mffio = ["eeglab_plugin.json", "help/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

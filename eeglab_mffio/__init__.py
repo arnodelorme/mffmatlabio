@@ -28,6 +28,8 @@ from eeglab_mffio.mff_importpnsset import mff_importpnsset
 from eeglab_mffio.mff_importsensorlayout import mff_importsensorlayout
 from eeglab_mffio.mff_importsignal import mff_importsignal
 from eeglab_mffio.mff_importsubject import mff_importsubject
+from eeglab_mffio.pop_mffexport import pop_mffexport
+from eeglab_mffio.pop_mffimport import pop_mffimport
 
 __version__ = "5.1"
 
@@ -59,4 +61,6 @@ __all__ = [
     "mff_importsensorlayout",
     "mff_importsignal",
     "mff_importsubject",
+    "pop_mffexport",
+    "pop_mffimport",
 ]

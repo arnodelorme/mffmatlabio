@@ -90,8 +90,7 @@ def mff_importcategories(
                 }
                 trials.append(trial)
                 raw_keys = extract_xml_keys(seg_elem)
-                # Java Segment initializes keys_ to an empty ArrayList when <keys> is absent.
-                mff_importkeys(trials, len(trials) - 1, [] if raw_keys is None else raw_keys, True)
+                mff_importkeys(trials, len(trials) - 1, raw_keys, True)
                 clock_elem = child_element(seg_elem, "clockStartTime")
                 if clock_elem is not None:
                     trials[-1]["clockstarttime"] = clock_elem.text or ""
