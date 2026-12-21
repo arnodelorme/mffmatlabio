@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+import numpy as np
+
 from eeglab_mffio._xml import (
     child_element,
     child_elements,
@@ -21,12 +23,30 @@ def _homogenize_struct_list(items: list[dict[str, Any]]) -> list[dict[str, Any]]
         return items
     ordered_keys: list[str] = []
     seen: set[str] = set()
+    is_numeric_key: dict[str, bool] = {}
     for item in items:
-        for key in item.keys():
+        for key, val in item.items():
             if key not in seen:
                 seen.add(key)
                 ordered_keys.append(key)
-    return [{key: item.get(key, "") for key in ordered_keys} for item in items]
+            if key not in is_numeric_key and val is not None and not (
+                isinstance(val, str) and val == ""
+            ):
+                if isinstance(val, (int, float, np.number)) and not isinstance(val, bool):
+                    is_numeric_key[key] = True
+                elif isinstance(val, str):
+                    is_numeric_key[key] = False
+    empty_num = np.empty((0, 0), dtype=np.float64)
+    out: list[dict[str, Any]] = []
+    for item in items:
+        row: dict[str, Any] = {}
+        for key in ordered_keys:
+            if key in item:
+                row[key] = item[key]
+            else:
+                row[key] = empty_num if is_numeric_key.get(key, False) else ""
+        out.append(row)
+    return out
 
 
 def mff_importcategories(
