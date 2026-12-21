@@ -13,7 +13,8 @@ Use a disposable copy for `MFF_TEST_DATA`. MATLAB can rewrite `info1.xml` and ev
 ## Files
 
 - `public_mff_files.json`: manifest (file paths, byte sizes, SHA-256 digests) for the 7 public `.mff` folders under `EGI/` in `mne-tools/mne-testing-data` at tag `0.178`. Downloaded into a local cache at test time (`MFF_PUBLIC_DATA` or `~/.cache/eeglab_mffio/`).
-- `public_reference/<name>.json`: reference values produced by `tests/make_matlab_reference.m` from `mff_import` 5.1 for each of the 7 public MNE `.mff` folders (shape, `srate`, `pnts`, `trials`, `xmin`, `xmax`, channel labels, event types/latencies/durations, first 10 samples per channel, double-precision channel sums and absolute sums, or the MATLAB error message when `mff_import` rejects the file).
+- `public_reference/<name>.json`: reference values produced by `tests/make_matlab_reference.m` from `mff_import` 5.1 for each of the 7 public MNE `.mff` folders (shape, `srate`, `pnts`, `trials`, `xmin`, `xmax`, `ref`, `n_epochs`, `etc.timezone`, `etc.mffversion`, 17-digit `etc.recordingtime`, channel labels/types/`X`/`Y`/`Z`, event types/latencies/durations/`begintime`/`code`/`mffkeys`/`epoch`, SHA-256 of the complete little-endian float32 data in MATLAB order, event times after a MATLAB round trip, first 10 samples per channel, double-precision channel sums and absolute sums, or the MATLAB error message when `mff_import` rejects the file).
+- `time_reference.json`: 2000 synthetic MFF timestamp strings with exact 17-digit MATLAB R2025b `mff_decodetime` serial day numbers and `mff_encodetime` strings, produced by `tests/make_time_reference.m`.
 - `matlab_baseline_diary.txt`: output diary of `test_mff_files.m` on the 63 files of `GDrive:EGI/MFF_Files` (`MFF_TEST_DATA`).
 - `gcal_reference.json`: GCAL channel factors and first 20 raw and calibrated samples for `MFF_Files/Unprocessed Continuous/32 channels/NIA_333ms_HCGSN32_test01.mff` (issue #59), produced by `tests/make_gcal_reference.m`.
 

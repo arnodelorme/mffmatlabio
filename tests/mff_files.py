@@ -718,3 +718,41 @@ SINGLE_FILEIO_FILES: tuple[str, ...] = (
     "MFF_Files/Unprocessed Continuous/32 channels/NIA_333ms_HCGSN32_test01.mff",
     "MFF_Files/OtherFilesDavid/01_024 0531 1145_seg_fil_bcr_ave_WITH_AUTONOMOUS.mff",
 )
+
+
+# Direct imports only. Each cross read uses the same reader for both exports.
+PARITY_EXPECTED = {
+    index: {
+        "Field history differs": ("private/eeg_checkset logs the EEGLAB version", "one line, 99 characters for dev"),
+        "Field etc differs": ("private/eeg_checkset stamps EEG.etc", "one field, eeglabvers"),
+    }
+    for index in range(1, 64)
+}
+
+# R2025b measurements grouped by identical maxima and comparator messages.
+# The boolean records whether the fiducials in chaninfo.nodatchans also differ.
+for _cases, _fiducials, _degrees, _xyz, _radius in (
+    ((1, 2, 28, 48, 56), True, 5.684341886080802e-14, 2.6645352591003757e-15, 5.551115123125783e-17),
+    ((3, 39), True, 5.684341886080802e-14, 4.440892098500626e-15, 0.0),
+    ((5, 7, 9, 11, 19, 20, 34, 45, 47, 52, 53), False,
+     5.684341886080802e-14, 7.105427357601002e-15, 1.1102230246251565e-16),
+    ((6, 27, 57), True, 5.684341886080802e-14, 3.552713678800501e-15, 5.551115123125783e-17),
+    ((12, 37, 38, 46, 54, 59, 61), True, 5.684341886080802e-14, 4.440892098500626e-15, 5.551115123125783e-17),
+    ((13, 16, 63), True, 5.684341886080802e-14, 4.440892098500626e-15, 1.1102230246251565e-16),
+    ((14,), True, 3.197442310920451e-14, 6.439293542825908e-15, 1.1102230246251565e-16),
+    ((17,), False, 5.684341886080802e-14, 4.440892098500626e-15, 1.1102230246251565e-16),
+    ((31, 40, 41, 42, 43), True, 5.684341886080802e-14, 7.105427357601002e-15, 1.1102230246251565e-16),
+    ((32,), False, 5.684341886080802e-14, 4.440892098500626e-15, 5.551115123125783e-17),
+    ((49, 58, 62), True, 7.105427357601002e-14, 5.995204332975845e-15, 1.1102230246251565e-16),
+    ((55,), True, 1.1368683772161603e-13, 6.217248937900877e-15, 1.6653345369377348e-16),
+    ((60,), True, 5.684341886080802e-14, 4.884981308350689e-15, 1.1102230246251565e-16),
+):
+    _note = (
+        "Float64 rounding in cart2sph and sph2cart across channels and fiducials",
+        {"degrees": _degrees, "xyz": _xyz, "radius": _radius},
+    )
+    for _index in _cases:
+        PARITY_EXPECTED[_index]["Field chanlocs differs"] = _note
+        PARITY_EXPECTED[_index]["Field urchanlocs differs"] = _note
+        if _fiducials:
+            PARITY_EXPECTED[_index]["Field chaninfo differs"] = _note

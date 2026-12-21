@@ -1,0 +1,22 @@
+{
+  "manifest_version": 1,
+  "name": "mffio",
+  "display_name": "mffio",
+  "description": "Import and export Magstim/EGI MFF recordings.",
+  "functions": [
+    {
+      "name": "pop_mffimport",
+      "target": "eeglab_mffio.pop_mffimport:pop_mffimport",
+      "menu": ["File", "Import data"],
+      "label": "Import Magstim/EGI .mff file",
+      "kind": "import"
+    },
+    {
+      "name": "pop_mffexport",
+      "target": "eeglab_mffio.pop_mffexport:pop_mffexport",
+      "menu": ["File", "Export"],
+      "label": "Export Magstim/EGI .mff file",
+      "kind": "export"
+    }
+  ]
+}

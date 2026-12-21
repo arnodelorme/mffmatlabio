@@ -40,23 +40,57 @@
   Although we do not expect big-endian to be a problem, there is a small
   chance there could be problem
 
-# Tests
--------
-Run the Python test suite on the MATLAB plugin with MATLAB R2025b and a Python
-environment providing `matlab.engine`, `eegprep`, `defusedxml`, and `pytest`:
+# Python (`eeglab_mffio` for EEGPrep)
+-------------------------------------
+`eeglab_mffio` provides a pure-Python port of `mffmatlabio` 5.1 (`numpy` and
+`defusedxml`, no Java and no MNE) and registers `pop_mffimport` and
+`pop_mffexport` as an EEGPrep plugin.
 
 ```bash
+pip install -e .
+```
+
+```python
+from eeglab_mffio import pop_mffimport, pop_mffexport
+
+EEG, com = pop_mffimport("recording.mff", typefield="code", return_com=True)
+pop_mffexport(EEG, "exported.mff")
+```
+
+Use a new output path. Like MATLAB 5.1, the exporter replaces any existing
+MFF folder at the destination.
+
+# Tests
+-------
+Run the test suite with a Python 3.12+ environment providing `eegprep>=0.6.0`,
+`defusedxml`, and `pytest` (plus `matlab.engine` and MATLAB R2025b for MATLAB
+and cross-parity runs):
+
+```bash
+# Use a disposable copy. MATLAB 5.1 may rewrite input XML.
 rclone copy GDrive:EGI/MFF_Files /path/to/data/MFF_Files
 export MFF_TEST_DATA=/path/to/data
 export EEGLAB_PATH=/path/to/eeglab
 
-# Offline checks (no MATLAB required)
-PYTHONPATH=. python -m pytest tests/test_eeg_compare.py tests/test_mff_files_list.py -q
+# 1. Offline & public reference checks (what GitHub Actions runs; no MATLAB required)
+env -u MFF_TEST_DATA -u EEGLAB_PATH PYTHONPATH=. python -m pytest tests -q
 
-# Full suite on the MATLAB backend
+# 2. Full 63-file suite on Python alone or MATLAB alone
+PYTHONPATH=. python -m pytest tests --backend python -m "not fileio" -q
 PYTHONPATH=. python -m pytest tests --backend matlab -m "not fileio" -q
 PYTHONPATH=. python -m pytest tests --backend matlab -m fileio -q
+
+# 3. Cross-parity between MATLAB R2025b and Python across all 63 files
+PYTHONPATH=. python -m pytest tests/test_parity.py --backend both -q
 ```
+
+The three runs share per-case results in `tests/results/`. The last run writes
+`verdicts.md` with the most recent measurements. Start with an empty results
+directory for a new comparison. Cases use the numbering in `tests/mff_files.py`.
+Case 57 repeats case 27. A strict xfail confirms a known 5.1 export defect.
+Parity checks the imports, both cross reads, binary hashes and parsed XML.
+The MATLAB version stamp and measured coordinate differences are listed in
+`PARITY_EXPECTED`.
 
 # Revision history
 ----------------
