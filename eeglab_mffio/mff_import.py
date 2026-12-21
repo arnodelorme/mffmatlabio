@@ -81,6 +81,17 @@ def _is_empty_field(val: Any) -> bool:
     return False
 
 
+def _check_event_consistency(eeg: dict[str, Any]) -> dict[str, Any]:
+    # private/eeg_checkset.m:366 replaces empty text event types with 'empty'.
+    for ev in eeg["event"]:
+        if _is_empty_field(ev.get("type")):
+            ev["type"] = "empty"
+        # Incomplete MFF category records can have [] in a text status field (case 32).
+        if "status" in ev and _is_empty_field(ev["status"]):
+            ev["status"] = ""
+    return eeg_checkset(eeg, "eventconsistency")
+
+
 def _homogenize_matlab_structs(items: list[dict[str, Any]], empty_arr: np.ndarray) -> list[dict[str, Any]]:
     """Fill missing struct fields with 0x0 float64 [], matching MATLAB struct(end+1).fld = val."""
     if not items:
@@ -428,11 +439,7 @@ def mff_import(
         eeg["event"] = sorted_events
 
         if check_event_consistency:
-            # private/eeg_checkset.m:366 replaces empty event.type with 'empty'.
-            for ev in eeg["event"]:
-                if _is_empty_field(ev.get("type")):
-                    ev["type"] = "empty"
-            eeg = eeg_checkset(eeg, "eventconsistency")
+            eeg = _check_event_consistency(eeg)
 
     try:
         eeg = eeg_checkset(eeg)

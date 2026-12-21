@@ -11,7 +11,7 @@ import pytest
 from eegprep import pop_epoch, pop_loadset
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
-from eeglab_mffio import pop_mffimport
+from eeglab_mffio import mff_exportcategories, pop_mffimport
 from tests.conftest import PythonBackend, _matlab_quote, ensure_public_mff_folder, parity_dataset, require_mff_file
 from tests.eeg_compare import eeg_compare, matlab_isequal
 from tests.mff_files import MFF_FILES, PARITY_EXPECTED
@@ -167,6 +167,20 @@ def test_edited_epoch_xml(public_manifest, public_cache_dir, tmp_path, status, s
     coords = ET.parse(output / "coordinates.xml").findall(".//{*}sensor")
     assert coords[1].findtext("{*}name") == "E2"
     assert [coords[1].findtext("{*}" + axis) for axis in "xyz"] == ["0.0"] * 3
+
+
+def test_mixed_category_status(data_root, tmp_path):
+    # Case 32 has incomplete category records alongside text statuses.
+    source = require_mff_file(data_root, MFF_FILES[31].file)
+    mff_exportcategories(pop_mffimport(source), tmp_path)
+    categories = ET.parse(tmp_path / "categories.xml")
+    empty = [c for c in categories.getroot() if c.findtext("{*}name") == "empty"]
+    assert len(empty) == 1
+    assert len(empty[0].findall(".//{*}seg")) == 236
+    # Empty types and empty statuses overlap only in part.
+    statuses = [seg.get("status") for seg in categories.findall(".//{*}seg")]
+    assert len(statuses) == 315 and None not in statuses
+    assert statuses.count("") == 236
 
 
 def coordinate_errors(a, b):

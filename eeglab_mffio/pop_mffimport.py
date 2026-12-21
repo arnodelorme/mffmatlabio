@@ -13,7 +13,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 import numpy as np
 
 from eeglab_mffio.mff_exportsubject import _as_str, _as_struct_list
-from eeglab_mffio.mff_import import mff_import
+from eeglab_mffio.mff_import import _check_event_consistency, mff_import
 from eeglab_mffio.mff_importkeys import _matlab_str2str
 
 _EXCLUDED_EVENT_FIELDS = frozenset({"type", "latency", "duration", "urevent", "epoch", "begintime"})
@@ -95,7 +95,7 @@ def pop_mffimport(
             eeg["event"] = events
 
         saved_xmin = float(eeg["xmin"])
-        eeg = eeg_checkset(eeg, "eventconsistency")
+        eeg = _check_event_consistency(eeg)
         eeg = eeg_checkset(eeg, "makeur")
         if len(eeg["event"]) > 0 and np.size(eeg.get("urevent", [])) == 0:
             for idx, ev in enumerate(eeg["event"]):
