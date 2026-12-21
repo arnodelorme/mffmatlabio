@@ -1,0 +1,76 @@
+name: Release on PyPI
+
+# PyPI trusts arnodelorme/mffmatlabio, workflow release.yml, environment pypi
+# to publish eeglab_mffio. Push a v* tag for new versions. For a version already
+# tagged for MATLAB (such as v5.1), run manually from master to keep the tag intact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (for example 5.1 or v5.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Manual release runs from master only
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Manual release (workflow_dispatch) must run from master (got $GITHUB_REF)."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the requested version against pyproject.toml and the MATLAB plugin
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            python .github/check_version.py "$INPUT_VERSION"
+          else
+            python .github/check_version.py "$GITHUB_REF_NAME"
+          fi
+      # Match test.yml. Use PyPI once EEGPrep 0.6.0 is released.
+      - run: python -m pip install "eegprep @ git+https://github.com/sccn/eegprep@develop"
+      - run: python -m pip install -e ".[test]" build twine
+      - run: python -m pytest
+      - run: python -m build
+      - name: Check both archives and the wheel contents
+        run: |
+          python -m twine check --strict dist/*
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          wheel, = Path("dist").glob("*.whl")
+          sdist, = Path("dist").glob("*.tar.gz")
+          with ZipFile(wheel) as archive:
+              names = archive.namelist()
+              assert "eeglab_mffio/__init__.py" in names
+              assert not any(n.startswith("tests/") or n.endswith((".m", ".jar")) for n in names)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
