@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
 
@@ -51,7 +52,9 @@ def test_signal2_trailing_zero_and_block_mismatch(public_manifest, public_cache_
     other = ensure_public_mff_folder("test_egi.mff", public_manifest, public_cache_dir)
     shutil.copy(other / "signal1.bin", tmp_path)
     shutil.copy(folder / "signal2.bin", tmp_path)
-    with pytest.raises(ValueError, match="Issue with concatenating the autonomous data and the EEG data"):
+    msg = ("Block 1: EEG has 4000 samples and PNS has 3488 samples. "
+           "Only a zero-padded last block can be imported (issue #58)")
+    with pytest.raises(ValueError, match=re.escape(msg)):
         mff_importsignal(tmp_path)
 
 
