@@ -13,6 +13,7 @@ from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 
 import numpy as np
 import pytest
@@ -21,6 +22,17 @@ import eeglab_mffio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_MANIFEST_PATH = REPO_ROOT / "tests" / "data" / "public_mff_files.json"
+
+
+@dataclass
+class SignalReport:
+    error_id: str
+    error: str
+    warning_id: str
+    warning: str
+    lengths: list[int]
+    sizes: list[int]
+    channels: list[int]
 
 
 @dataclass
@@ -169,6 +181,10 @@ class MatlabBackend:
         self._counter = 0
         self._dataset_vars: dict[int, tuple[dict[str, Any], str]] = {}
 
+    def signal_report(self, path: Path) -> SignalReport:
+        eid, error, wid, warning, *layout = self.eng.mfftest_importsignal(str(path), nargout=7)
+        return SignalReport(eid, error, wid, warning, *(np.asarray(v).ravel().tolist() for v in layout))
+
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
         self._counter += 1
         var_name = f"mff_eeg_{self._counter}"
@@ -274,6 +290,19 @@ class PythonBackend:
     """Pure Python mff_import / mff_export."""
 
     name = "python"
+
+    def signal_report(self, path: Path) -> SignalReport:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                blocks, sizes, _, channels = eeglab_mffio.mff_importsignal(path)
+            except ValueError as exc:
+                return SignalReport(type(exc).__name__, str(exc), "", "", [], [], [])
+        last = caught[-1] if caught else None
+        return SignalReport(
+            "", "", last.category.__name__ if last else "", str(last.message) if last else "",
+            [b.shape[1] for b in blocks], sizes.tolist(), channels,
+        )
 
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
         return eeglab_mffio.mff_import(path)
