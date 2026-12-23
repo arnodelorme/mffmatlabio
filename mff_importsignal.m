@@ -246,9 +246,22 @@ if ~isempty(floatData{2})
         end
         msg = sprintf('Last block: EEG has %d samples and PNS has %d samples. Dropping the %d extra samples, which are all zero (padding).', n1, n2, abs(n1-n2));
         if n > 0 && ~any(reshape(floatData{1}{iSegment}(:,1:n),1,[]) ~= 0)
-            msg = sprintf('%s The %d EEG samples kept in this last block are all zero as well: the EEG channels are flat at the end of the recording, while the PNS channels are not.', msg, n);
+            msg = sprintf('%s The %d EEG samples kept in this last block are all zero as well: the EEG channels are flat at the end of the recording.', msg, n);
         end
         warning('mff_importsignal:lastblockpadded', '%s', msg);
+        % the Java reader returns zeros for what is missing at the end of a
+        % file that was cut short: tell these zeros from recorded ones
+        for iFile = 1:2
+            nPresent = lastblockpresent(binfilenames{iFile}, length(floatData{iFile}));
+            nTotal   = size(floatData{iFile}{iSegment}, 2);
+            nMissing = max(0, n - max(0, nPresent - (0:nChannels(iFile)-1)*nTotal)); % kept samples missing in each channel
+            if any(nMissing)
+                warning('mff_importsignal:truncatedfile', ...
+                    ['signal%d.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels %d to %d ' ...
+                    'of this file, are missing from the file and are imported as zeros. They are missing data, not recorded zeros.'], ...
+                    iFile, sum(nMissing), find(nMissing, 1), find(nMissing, 1, 'last'));
+            end
+        end
         floatData{1}{iSegment} = floatData{1}{iSegment}(:,1:n);
         floatData{2}{iSegment} = floatData{2}{iSegment}(:,1:n);
         allDataSize{1}(iSegment) = n*nChannels(1)*4;
@@ -326,3 +339,31 @@ end
 %     end
 % end
 
+% Number of values of the last block (4 bytes each, stored one channel after
+% the other) that are really in a signal file, from its block headers and size
+function nPresent = lastblockpresent(fileName, nBlocks)
+
+fid = fopen(fileName, 'r', 'ieee-le');
+if fid < 0, error('Cannot open %s', fileName); end
+fseek(fid, 0, 'eof');
+fileSize = ftell(fid);
+pos = 0; % start of the block
+headerSize = 0; dataSize = 0;
+for iBlock = 1:nBlocks
+    dataPos = pos;
+    if pos + 4 <= fileSize
+        fseek(fid, pos, 'bof');
+        version = fread(fid, 1, 'int32');
+        if version ~= 0
+            header     = fread(fid, 2, 'int32');
+            headerSize = header(1);
+            dataSize   = header(2);
+            dataPos    = pos + headerSize;
+        else
+            dataPos    = pos + 4; % same layout as the previous block, no header
+        end
+    end
+    pos = dataPos + dataSize;
+end
+fclose(fid);
+nPresent = floor(max(0, min(fileSize - dataPos, dataSize))/4);

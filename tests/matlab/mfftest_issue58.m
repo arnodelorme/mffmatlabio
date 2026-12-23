@@ -64,7 +64,41 @@ function txt = mfftest_issue58(srcMff, workDir)
   check(~any(strcmpi({EEG.event.type}, 'boundary')), 'a boundary event was added');
   txt = addline(txt, 'zero last EEG block: %d samples kept, no boundary event, warning: %s', EEG.pnts, wmsg);
 
-  % 4. a mismatch in a block that is not the last one stays an error
+  % 4. the padded files are complete, so nothing is reported as missing. The PNS
+  % block may be flat too, and the warning does not say anything about it
+  check(strcmp(lastid(fullfile(workDir, 'padded_real.mff')), 'mff_importsignal:lastblockpadded'), 'complete file reported as cut short');
+  check(strcmp(lastid(f), 'mff_importsignal:lastblockpadded'), 'complete file with zeros reported as cut short');
+  check(isempty(strfind(wmsg, 'PNS channels')), 'the warning makes a claim about the PNS channels');
+
+  % 5. signal1.bin cut short by 8 samples of its last channel in the padding only,
+  % then by 2 channels (32768 bytes): only the second one loses samples that are kept
+  f = fullfile(workDir, 'cut_padding.mff');
+  newcopy(fullfile(workDir, 'padded_real.mff'), f);
+  cutfile(fullfile(f, 'signal1.bin'), 32);
+  check(strcmp(lastid(f), 'mff_importsignal:lastblockpadded'), 'cut in the padding');
+  f = fullfile(workDir, 'cut_real.mff');
+  newcopy(fullfile(workDir, 'padded_real.mff'), f);
+  cutfile(fullfile(f, 'signal1.bin'), 32768);
+  check(strcmp(lastid(f), 'mff_importsignal:truncatedfile'), 'missing data not reported');
+  lastwarn('');
+  blocks = mff_importsignal(f);
+  wmsg = lastwarn;
+  check(~isempty(strfind(wmsg, sprintf('signal1.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels 256 to 257 ', 2*nRef))), [ 'missing data: ' wmsg ]);
+  check(~any(any(blocks{1}(256:257,:))) && any(blocks{1}(255,:)), 'channels of the cut file');
+  txt = addline(txt, 'signal1.bin cut short: warning: %s', wmsg);
+
+  % 6. the same for signal2.bin, padded beside a complete EEG block
+  f = fullfile(workDir, 'cut_pns.mff');
+  newcopy(srcMff, f);
+  writeblocks(fullfile(f, 'signal2.bin'), pns, {[pns.data; zeros(nPad, 8, 'single')]}, nRef);
+  check(strcmp(lastid(f), 'mff_importsignal:lastblockpadded'), 'padded PNS block');
+  cutfile(fullfile(f, 'signal2.bin'), 4096*4 + (nPad+100)*4); % channel 8 and the last 100 kept samples of channel 7
+  check(strcmp(lastid(f), 'mff_importsignal:truncatedfile'), 'missing PNS data not reported');
+  wmsg = lastwarn;
+  check(~isempty(strfind(wmsg, sprintf('signal2.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels 7 to 8 ', nRef+100))), [ 'missing PNS data: ' wmsg ]);
+  txt = addline(txt, 'signal2.bin cut short: warning: %s', wmsg);
+
+  % 7. a mismatch in a block that is not the last one stays an error
   f = fullfile(workDir, 'padded_middle.mff');
   newcopy(srcMff, f);
   writeblocks(fullfile(f, 'signal1.bin'), eeg, {[eeg.data; zeros(nPad, 257, 'single')], eeg.data(1:nNew,:)}, nRef+nNew);
@@ -74,7 +108,7 @@ function txt = mfftest_issue58(srcMff, workDir)
   check(strcmp(eid, 'mff_importsignal:blockmismatch') && ~isempty(strfind(emsg, 'Block 1')), [ 'middle block: ' emsg ]);
   txt = addline(txt, 'mismatch in a middle block: error: %s', emsg);
 
-  % 5. dropped samples that are not zero stay an error
+  % 8. dropped samples that are not zero stay an error
   f = fullfile(workDir, 'short_pns.mff');
   newcopy(srcMff, f);
   writeblocks(fullfile(f, 'signal2.bin'), pns, {pns.data(1:nRef-488,:)}, nRef-488);
@@ -103,6 +137,20 @@ function [eid, emsg] = geterror(f)
   catch ME
     eid = ME.identifier; emsg = ME.message;
   end
+end
+
+function id = lastid(f)
+  % Identifier of the last warning of the import of f. The warning about a file
+  % cut short comes after the one about the padding.
+  lastwarn('');
+  mff_importsignal(f);
+  [~, id] = lastwarn;
+end
+
+function cutfile(file, nBytes)
+  % Remove the last bytes of a file and leave its headers as they are.
+  fid = fopen(file, 'r'); b = fread(fid, inf, 'uint8=>uint8'); fclose(fid);
+  fid = fopen(file, 'w'); fwrite(fid, b(1:end-nBytes)); fclose(fid);
 end
 
 function s = readblock(file)
