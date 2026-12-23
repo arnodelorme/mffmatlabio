@@ -223,6 +223,51 @@ end
 % combine autonomous and EEG data
 if ~isempty(floatData{2})
     
+    % The last block of signal1.bin (EEG) is sometimes zero-padded to a full
+    % block while signal2.bin (PNS) stops at the true number of samples
+    % (issue #58). Cut the last block to the shorter of the two, only when
+    % the dropped samples are all zero. Any other mismatch is an error. This
+    % must stay before the empty PNS channel is removed, so that allDataSize
+    % is computed with the same number of PNS channels as the other blocks.
+    nSeg = min(length(floatData{1}), length(floatData{2}));
+    for iSegment = 1:nSeg
+        n1 = size(floatData{1}{iSegment}, 2);
+        n2 = size(floatData{2}{iSegment}, 2);
+        if n1 == n2, continue; end
+        n = min(n1, n2);
+        if iSegment ~= length(floatData{1}) || iSegment ~= length(floatData{2})
+            error('mff_importsignal:blockmismatch', ...
+                'Block %d: EEG has %d samples and PNS has %d samples. Only a zero-padded last block can be imported (issue #58)', iSegment, n1, n2);
+        end
+        dropped = [ reshape(floatData{1}{iSegment}(:,n+1:end),1,[]) reshape(floatData{2}{iSegment}(:,n+1:end),1,[]) ];
+        if any(dropped ~= 0)
+            error('mff_importsignal:blockmismatch', ...
+                'Last block: EEG has %d samples and PNS has %d samples, and the %d extra samples are not all zero, so they are not padding (issue #58)', n1, n2, abs(n1-n2));
+        end
+        msg = sprintf('Last block: EEG has %d samples and PNS has %d samples. Dropping the %d extra samples, which are all zero (padding).', n1, n2, abs(n1-n2));
+        if n > 0 && ~any(reshape(floatData{1}{iSegment}(:,1:n),1,[]) ~= 0)
+            msg = sprintf('%s The %d EEG samples kept in this last block are all zero as well: the EEG channels are flat at the end of the recording.', msg, n);
+        end
+        warning('mff_importsignal:lastblockpadded', '%s', msg);
+        % the Java reader returns zeros for what is missing at the end of a
+        % file that was cut short: tell these zeros from recorded ones
+        for iFile = 1:2
+            nPresent = lastblockpresent(binfilenames{iFile}, length(floatData{iFile}));
+            nTotal   = size(floatData{iFile}{iSegment}, 2);
+            nMissing = max(0, n - max(0, nPresent - (0:nChannels(iFile)-1)*nTotal)); % kept samples missing in each channel
+            if any(nMissing)
+                warning('mff_importsignal:truncatedfile', ...
+                    ['signal%d.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels %d to %d ' ...
+                    'of this file, are missing from the file and are imported as zeros. They are missing data, not recorded zeros.'], ...
+                    iFile, sum(nMissing), find(nMissing, 1), find(nMissing, 1, 'last'));
+            end
+        end
+        floatData{1}{iSegment} = floatData{1}{iSegment}(:,1:n);
+        floatData{2}{iSegment} = floatData{2}{iSegment}(:,1:n);
+        allDataSize{1}(iSegment) = n*nChannels(1)*4;
+        allDataSize{2}(iSegment) = n*nChannels(2)*4;
+    end
+    
     % remove last channel of PNS data if null
     uniqueLastChan = unique(floatData{2}{1}(end,:));
     if length(uniqueLastChan) == 1 && uniqueLastChan == 0
@@ -235,8 +280,8 @@ if ~isempty(floatData{2})
         for iSegment = 1:length(floatData{1})
             floatData{1}{iSegment} = [ floatData{1}{iSegment}; floatData{2}{iSegment} ];
         end
-    catch
-        error('Issue with concatenating the autonomous data and the EEG data');
+    catch ME
+        error('Issue with concatenating the autonomous data and the EEG data: %s', ME.message);
     end
     floatData   = floatData{1};
     allDataSize = allDataSize{1} + allDataSize{2};
@@ -294,3 +339,31 @@ end
 %     end
 % end
 
+% Number of values of the last block (4 bytes each, stored one channel after
+% the other) that are really in a signal file, from its block headers and size
+function nPresent = lastblockpresent(fileName, nBlocks)
+
+fid = fopen(fileName, 'r', 'ieee-le');
+if fid < 0, error('Cannot open %s', fileName); end
+fseek(fid, 0, 'eof');
+fileSize = ftell(fid);
+pos = 0; % start of the block
+headerSize = 0; dataSize = 0;
+for iBlock = 1:nBlocks
+    dataPos = pos;
+    if pos + 4 <= fileSize
+        fseek(fid, pos, 'bof');
+        version = fread(fid, 1, 'int32');
+        if version ~= 0
+            header     = fread(fid, 2, 'int32');
+            headerSize = header(1);
+            dataSize   = header(2);
+            dataPos    = pos + headerSize;
+        else
+            dataPos    = pos + 4; % same layout as the previous block, no header
+        end
+    end
+    pos = dataPos + dataSize;
+end
+fclose(fid);
+nPresent = floor(max(0, min(fileSize - dataPos, dataSize))/4);
