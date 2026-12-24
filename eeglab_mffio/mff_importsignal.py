@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import struct
+import warnings
 
 import numpy as np
 
@@ -119,8 +120,8 @@ def _scan_signal_file(bin_path: Path) -> list[_BlockMeta]:
     return blocks
 
 
-def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: int) -> None:
-    """Read one block of little-endian float32 channel-major data into ``dest[:row_count, :]``."""
+def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: int) -> int:
+    """Copy the kept columns and return the number of complete float32 values read."""
     reader = fh  # BinaryIO
     reader.seek(meta.data_offset)  # type: ignore[attr-defined]
     raw = reader.read(meta.data_size)  # type: ignore[attr-defined]
@@ -132,7 +133,8 @@ def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: 
     else:
         arr = np.frombuffer(raw, dtype="<f4")
     reshaped = arr.reshape((meta.n_signals, meta.n_samples))
-    np.copyto(dest, reshaped[:row_count, :], casting="no")
+    np.copyto(dest, reshaped[:row_count, :dest.shape[1]], casting="no")
+    return len(raw) // 4
 
 
 def mff_importsignal(
@@ -151,7 +153,8 @@ def mff_importsignal(
     blocks1 = _scan_signal_file(sig1_path)
     n_eeg = blocks1[0].n_signals
     frequencies = np.asarray(blocks1[-1].frequencies, dtype=np.int64)
-    sizes1 = np.asarray([b.data_size for b in blocks1], dtype=np.float64)
+    lengths = [b.n_samples for b in blocks1]
+    all_data_size = np.asarray([b.data_size for b in blocks1], dtype=np.float64)
 
     blocks2: list[_BlockMeta] | None = None
     n_pns = 0
@@ -159,25 +162,79 @@ def mff_importsignal(
         blocks2 = _scan_signal_file(sig2_path)
         frequencies = np.asarray(blocks2[-1].frequencies, dtype=np.int64)
         raw_n_pns = blocks2[0].n_signals
-        # MATLAB checks only the first block of signal2.bin for an all-zero trailing channel.
-        first_b2 = np.empty((raw_n_pns, blocks2[0].n_samples), dtype=np.float32)
-        with sig2_path.open("rb") as fh2:
-            _read_block_into(fh2, blocks2[0], first_b2, raw_n_pns)
-        if raw_n_pns > 0 and first_b2.shape[1] > 0 and bool(np.all(first_b2[-1, :] == 0)):
-            n_pns = raw_n_pns - 1
-        else:
-            n_pns = raw_n_pns
+        first_b2 = None
+        for i, (b1, b2) in enumerate(zip(blocks1, blocks2), start=1):
+            all_data_size[i - 1] += b2.data_size
+            n1, n2 = b1.n_samples, b2.n_samples
+            if n1 == n2:
+                continue
+            counts = f"EEG has {n1} samples and PNS has {n2} samples"
+            if i != len(blocks1) or i != len(blocks2):
+                raise ValueError(
+                    f"Block {i}: {counts}. Only a zero-padded last block can be imported (issue #58)"
+                )
 
-        if len(blocks2) != len(blocks1) or any(
-            b1.n_samples != b2.n_samples for b1, b2 in zip(blocks1, blocks2)
-        ):
-            raise ValueError("Issue with concatenating the autonomous data and the EEG data")
-        sizes2 = np.asarray([b.data_size for b in blocks2], dtype=np.float64)
-        all_data_size = sizes1 + sizes2
-    else:
-        all_data_size = sizes1
+            if b1.n_signals != n_eeg or b2.n_signals != raw_n_pns:
+                raise ValueError(
+                    f"Block {i}: expected {n_eeg} EEG and {raw_n_pns} PNS channels, "
+                    f"got {b1.n_signals} EEG and {b2.n_signals} PNS channels"
+                )
 
-    total_samples = sum(b.n_samples for b in blocks1)
+            # Check every channel, including the possibly empty last PNS channel.
+            n = min(n1, n2)
+            eeg = np.empty((n_eeg, n1), dtype=np.float32)
+            pns = np.empty((raw_n_pns, n2), dtype=np.float32)
+            with sig1_path.open("rb") as fh1, sig2_path.open("rb") as fh2:
+                present1 = _read_block_into(fh1, b1, eeg, n_eeg)
+                present2 = _read_block_into(fh2, b2, pns, raw_n_pns)
+            extra = abs(n1 - n2)
+            if np.any(eeg[:, n:]) or np.any(pns[:, n:]):
+                raise ValueError(
+                    f"Last block: {counts}, and the {extra} extra samples are not all zero, "
+                    "so they are not padding (issue #58)"
+                )
+            msg = f"Last block: {counts}. Dropping the {extra} extra samples, which are all zero (padding)."
+            if n and not np.any(eeg[:, :n]):
+                msg += (f" The {n} EEG samples kept in this last block are all zero as well: "
+                        "the EEG channels are flat at the end of the recording.")
+            warnings.warn(msg, UserWarning, stacklevel=2)
+
+            # Each channel has its own padding. Count only missing values in the kept columns.
+            for number, (block, present) in enumerate(((b1, present1), (b2, present2)), start=1):
+                available = present - np.arange(block.n_signals) * block.n_samples
+                missing = n - np.clip(available, 0, n)
+                channels = np.flatnonzero(missing) + 1
+                if channels.size:
+                    warnings.warn(
+                        f"signal{number}.bin is cut short: it ends before the end of its last block. "
+                        f"{missing.sum()} of the samples kept in this block, in channels {channels[0]} "
+                        f"to {channels[-1]} of this file, are missing from the file and are imported as zeros. "
+                        "They are missing data, not recorded zeros.",
+                        UserWarning, stacklevel=2,
+                    )
+            lengths[-1] = n
+            all_data_size[-1] = n * (n_eeg + raw_n_pns) * 4
+            if i == 1:
+                first_b2 = pns[:, :n]
+            del eeg, pns
+
+        if len(blocks2) != len(blocks1):
+            raise ValueError(
+                "Issue with concatenating the autonomous data and the EEG data: "
+                f"EEG has {len(blocks1)} blocks and PNS has {len(blocks2)} blocks"
+            )
+
+        # MATLAB checks only the kept samples of the first PNS block.
+        if first_b2 is None:
+            first_b2 = np.empty((raw_n_pns, lengths[0]), dtype=np.float32)
+            with sig2_path.open("rb") as fh2:
+                _read_block_into(fh2, blocks2[0], first_b2, raw_n_pns)
+        n_pns = raw_n_pns
+        if lengths[0] and not np.any(first_b2[-1]):
+            n_pns -= 1
+        del first_b2
+
+    total_samples = sum(lengths)
     total_chans = n_eeg + n_pns
     # Preallocate one contiguous float32 matrix so multi-GB recordings are never duplicated.
     full_data = np.empty((total_chans, total_samples), dtype=np.float32)
@@ -185,8 +242,8 @@ def mff_importsignal(
     views: list[np.ndarray] = []
     cursor = 0
     with sig1_path.open("rb") as fh1:
-        for b1 in blocks1:
-            end = cursor + b1.n_samples
+        for b1, length in zip(blocks1, lengths):
+            end = cursor + length
             _read_block_into(fh1, b1, full_data[:n_eeg, cursor:end], n_eeg)
             views.append(full_data[:, cursor:end])
             cursor = end
@@ -194,8 +251,8 @@ def mff_importsignal(
     if sig2_path is not None and blocks2 is not None and n_pns > 0:
         cursor = 0
         with sig2_path.open("rb") as fh2:
-            for b2 in blocks2:
-                end = cursor + b2.n_samples
+            for b2, length in zip(blocks2, lengths):
+                end = cursor + length
                 _read_block_into(fh2, b2, full_data[n_eeg:, cursor:end], n_pns)
                 cursor = end
 
