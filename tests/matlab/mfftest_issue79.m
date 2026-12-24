@@ -68,6 +68,20 @@ function txt = mfftest_issue79(srcMff, workDir)
       txt = addline(txt, 'signal%d.bin: %d bytes of block 2, header warnings: %d, 1000 samples omitted from signal%d.bin, mff_import: %d x %d', ...
           iFile, kept, numel(strfind(msg, 'bytes into the header')), 3-iFile, EEG.nbchan, EEG.pnts);
     end
+
+    % Only the first channel of the omitted block is present in the other file.
+    other = 3-iFile;
+    for kept = [0 14]
+      newcopy(two, f);
+      cutfile(fullfile(f, sprintf('signal%d.bin', iFile)), bytes(iFile)-kept);
+      cutfile(fullfile(f, sprintf('signal%d.bin', other)), bytes(other)-headers(other)-1000*4);
+      [msg, blocks, sizes] = readcut(f);
+      check(isequaln(blocks, twoBlocks(1)) && isequal(sizes, 3697280), 'shared block after both cuts');
+      check(isempty(strfind(msg, 'are imported as zeros')), 'zero fill reported for an omitted block');
+      checkheader(msg, iFile, kept, 2);
+      check(~isempty(strfind(msg, sprintf('Blocks left out of signal%d.bin: 1 (1000 samples)', other))), 'missing omission warning');
+      txt = addline(txt, 'signal%d.bin: %d bytes of block 2, partial block in signal%d.bin omitted without a zero fill warning', iFile, kept, other);
+    end
   end
 
   % With a complete header the reader returns block 2, filling the tail with zeros.

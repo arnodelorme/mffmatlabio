@@ -271,7 +271,7 @@ end
 % Check each file before removing the empty PNS channel (issue #79).
 for iFile = 1:length(binfilenames)
     [nPresent, nExtra] = lastblockpresent(binfilenames{iFile}, nBlocks(iFile));
-    if nBlocks(iFile) > 0
+    if nBlocks(iFile) > 0 && (isempty(floatData{2}) || nBlocks(iFile) == nSeg)
         nMissing = max(0, nKept(iFile) - max(0, nPresent - (0:nChannels(iFile)-1)*nTotal(iFile)));
         if any(nMissing)
             warning('mff_importsignal:truncatedfile', ...
