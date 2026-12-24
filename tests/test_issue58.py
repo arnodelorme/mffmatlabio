@@ -34,7 +34,8 @@ def writeblocks(path, words, opt, blocks, total):
             channels, samples = block.shape
             f.write(struct.pack("<4i", 1, 20 + 8 * channels + len(opt), block.nbytes, channels))
             f.write((np.arange(channels, dtype="<i4") * samples * 4).tobytes())
-            f.write(words)
+            # The source recording uses the same depth and frequency for every channel.
+            f.write(words[:4] * channels)
             f.write(struct.pack("<i", len(opt)))
             f.write(opt)
             f.write(block.astype("<f4", copy=False).tobytes())
@@ -168,6 +169,33 @@ def test_mismatch(backend, source, tmp_path, case):
         assert report.error == ERRORS[case]
         if backend.name == "matlab":
             assert report.error_id == "mff_importsignal:blockmismatch"
+
+
+@pytest.mark.parametrize("n_eeg,n_pns", [(258, 8), (1, 8), (257, 9)])
+def test_padded_channel_change(backend, source, tmp_path, n_eeg, n_pns):
+    folder = recording(source, tmp_path, "padded_zero")
+    i = 2 if n_pns != 8 else 1
+    path = folder / f"signal{i}.bin"
+    data, words, opt = readblock(source / path.name)
+    if i == 2:
+        last = np.vstack((data[:, :1000], data[:1, :1000]))
+    elif n_eeg == 1:
+        last = np.pad(data[:1, :1000], ((0, 0), (0, 3096)))
+    else:
+        last = np.zeros((258, 4096), dtype="<f4")
+        last[-1, 1000] = data[0, 0]  # Nonzero value beyond both the old rows and the kept columns.
+    writeblocks(path, words, opt, [data, last], 4488)
+
+    if backend.name == "matlab":
+        from matlab.engine import MatlabExecutionError
+
+        reason = "extra samples are not all zero" if n_eeg == 258 else "Block sample size problem"
+        with pytest.raises(MatlabExecutionError, match=reason):
+            backend.mff_import(folder)
+    else:
+        reason = f"Block 2: expected 257 EEG and 8 PNS channels, got {n_eeg} EEG and {n_pns} PNS channels"
+        with pytest.raises(ValueError, match=reason):
+            backend.mff_import(folder)
 
 
 def test_signal_parity(request, tmp_path, source):

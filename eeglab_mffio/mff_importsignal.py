@@ -174,6 +174,12 @@ def mff_importsignal(
                     f"Block {i}: {counts}. Only a zero-padded last block can be imported (issue #58)"
                 )
 
+            if b1.n_signals != n_eeg or b2.n_signals != raw_n_pns:
+                raise ValueError(
+                    f"Block {i}: expected {n_eeg} EEG and {raw_n_pns} PNS channels, "
+                    f"got {b1.n_signals} EEG and {b2.n_signals} PNS channels"
+                )
+
             # Check every channel, including the possibly empty last PNS channel.
             n = min(n1, n2)
             eeg = np.empty((n_eeg, n1), dtype=np.float32)
