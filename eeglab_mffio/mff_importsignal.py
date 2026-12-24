@@ -26,7 +26,7 @@ class _BlockMeta:
     frequencies: tuple[int, ...]
 
 
-def _scan_signal_file(bin_path: Path) -> list[_BlockMeta]:
+def _scan_signal_file(bin_path: Path) -> tuple[list[_BlockMeta], int, int]:
     file_size = bin_path.stat().st_size
     if file_size == 0:
         raise ValueError(f"Empty signal file: {bin_path}")
@@ -41,7 +41,7 @@ def _scan_signal_file(bin_path: Path) -> list[_BlockMeta]:
             fh.seek(pos)
             ver_bytes = fh.read(4)
             if len(ver_bytes) < 4:
-                raise ValueError(f"Truncated block version at byte {pos} in {bin_path}")
+                break
             (version,) = struct.unpack("<i", ver_bytes)
 
             if version == 0:
@@ -57,15 +57,15 @@ def _scan_signal_file(bin_path: Path) -> list[_BlockMeta]:
             else:
                 hdr_rest = fh.read(12)
                 if len(hdr_rest) < 12:
-                    raise ValueError(f"Truncated block header at byte {pos} in {bin_path}")
+                    break
                 header_size, data_size, n_signals = struct.unpack("<iii", hdr_rest)
                 if n_signals <= 0:
                     raise ValueError(f"Error: Arrays are null for block no. {block_idx}")
+                # Only the fixed header through the optional length word is required.
+                if file_size - pos < 20 + 8 * n_signals:
+                    break
                 off_bytes = fh.read(4 * n_signals)
                 word_bytes = fh.read(4 * n_signals)
-                opt_len_bytes = fh.read(4)
-                if len(off_bytes) < 4 * n_signals or len(word_bytes) < 4 * n_signals or len(opt_len_bytes) < 4:
-                    raise ValueError(f"Truncated channel metadata at block {block_idx} in {bin_path}")
                 offsets = struct.unpack(f"<{n_signals}i", off_bytes)
                 words = struct.unpack(f"<{n_signals}I", word_bytes)
                 depths = tuple(int(w & 0xFF) for w in words)
@@ -115,13 +115,12 @@ def _scan_signal_file(bin_path: Path) -> list[_BlockMeta]:
             pos = data_offset + data_size
             block_idx += 1
 
-    if not blocks:
-        raise ValueError("Error: Empty block.")
-    return blocks
+    # A positive remainder is a partial header. A data cut puts pos past EOF.
+    return blocks, file_size, max(0, file_size - pos)
 
 
-def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: int) -> int:
-    """Copy the kept columns and return the number of complete float32 values read."""
+def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: int) -> None:
+    """Copy the kept columns, zero-filling a truncated block."""
     reader = fh  # BinaryIO
     reader.seek(meta.data_offset)  # type: ignore[attr-defined]
     raw = reader.read(meta.data_size)  # type: ignore[attr-defined]
@@ -134,7 +133,6 @@ def _read_block_into(fh: object, meta: _BlockMeta, dest: np.ndarray, row_count: 
         arr = np.frombuffer(raw, dtype="<f4")
     reshaped = arr.reshape((meta.n_signals, meta.n_samples))
     np.copyto(dest, reshaped[:row_count, :dest.shape[1]], casting="no")
-    return len(raw) // 4
 
 
 def mff_importsignal(
@@ -150,17 +148,18 @@ def mff_importsignal(
         raise FileNotFoundError(f"Error: Can not open the signal resource: {folder / 'signal1.bin'}")
     sig2_path = find_mff_file(folder, "signal2.bin")
 
-    blocks1 = _scan_signal_file(sig1_path)
-    n_eeg = blocks1[0].n_signals
-    frequencies = np.asarray(blocks1[-1].frequencies, dtype=np.int64)
-    lengths = [b.n_samples for b in blocks1]
-    all_data_size = np.asarray([b.data_size for b in blocks1], dtype=np.float64)
+    signal1 = _scan_signal_file(sig1_path)
+    signal2 = _scan_signal_file(sig2_path) if sig2_path is not None else ([], 0, 0)
+    blocks1, blocks2 = signal1[0], signal2[0]
+    n_seg = min(len(blocks1), len(blocks2)) if blocks2 else len(blocks1)
+    n_eeg = blocks1[0].n_signals if blocks1 else 0
+    last_file = blocks2 or blocks1
+    frequencies = np.asarray(last_file[-1].frequencies if last_file else (), dtype=np.int64)
+    lengths = [b.n_samples for b in blocks1[:n_seg]]
+    all_data_size = np.asarray([b.data_size for b in blocks1[:n_seg]], dtype=np.float64)
 
-    blocks2: list[_BlockMeta] | None = None
     n_pns = 0
-    if sig2_path is not None:
-        blocks2 = _scan_signal_file(sig2_path)
-        frequencies = np.asarray(blocks2[-1].frequencies, dtype=np.int64)
+    if sig2_path is not None and blocks2:
         raw_n_pns = blocks2[0].n_signals
         first_b2 = None
         for i, (b1, b2) in enumerate(zip(blocks1, blocks2), start=1):
@@ -185,8 +184,8 @@ def mff_importsignal(
             eeg = np.empty((n_eeg, n1), dtype=np.float32)
             pns = np.empty((raw_n_pns, n2), dtype=np.float32)
             with sig1_path.open("rb") as fh1, sig2_path.open("rb") as fh2:
-                present1 = _read_block_into(fh1, b1, eeg, n_eeg)
-                present2 = _read_block_into(fh2, b2, pns, raw_n_pns)
+                _read_block_into(fh1, b1, eeg, n_eeg)
+                _read_block_into(fh2, b2, pns, raw_n_pns)
             extra = abs(n1 - n2)
             if np.any(eeg[:, n:]) or np.any(pns[:, n:]):
                 raise ValueError(
@@ -199,40 +198,55 @@ def mff_importsignal(
                         "the EEG channels are flat at the end of the recording.")
             warnings.warn(msg, UserWarning, stacklevel=2)
 
-            # Each channel has its own padding. Count only missing values in the kept columns.
-            for number, (block, present) in enumerate(((b1, present1), (b2, present2)), start=1):
-                available = present - np.arange(block.n_signals) * block.n_samples
-                missing = n - np.clip(available, 0, n)
-                channels = np.flatnonzero(missing) + 1
-                if channels.size:
-                    warnings.warn(
-                        f"signal{number}.bin is cut short: it ends before the end of its last block. "
-                        f"{missing.sum()} of the samples kept in this block, in channels {channels[0]} "
-                        f"to {channels[-1]} of this file, are missing from the file and are imported as zeros. "
-                        "They are missing data, not recorded zeros.",
-                        UserWarning, stacklevel=2,
-                    )
             lengths[-1] = n
             all_data_size[-1] = n * (n_eeg + raw_n_pns) * 4
             if i == 1:
                 first_b2 = pns[:, :n]
             del eeg, pns
 
-        if len(blocks2) != len(blocks1):
-            raise ValueError(
-                "Issue with concatenating the autonomous data and the EEG data: "
-                f"EEG has {len(blocks1)} blocks and PNS has {len(blocks2)} blocks"
-            )
-
         # MATLAB checks only the kept samples of the first PNS block.
+        first_length = lengths[0] if lengths else blocks2[0].n_samples
         if first_b2 is None:
-            first_b2 = np.empty((raw_n_pns, lengths[0]), dtype=np.float32)
+            first_b2 = np.empty((raw_n_pns, first_length), dtype=np.float32)
             with sig2_path.open("rb") as fh2:
                 _read_block_into(fh2, blocks2[0], first_b2, raw_n_pns)
         n_pns = raw_n_pns
-        if lengths[0] and not np.any(first_b2[-1]):
+        if first_length and not np.any(first_b2[-1]):
             n_pns -= 1
         del first_b2
+
+    for number, (blocks, file_size, n_extra) in enumerate((signal1, signal2), start=1):
+        if blocks and len(blocks) == n_seg:
+            # Use the original channel stride, but count only kept columns after padding.
+            block = blocks[-1]
+            kept = lengths[-1]
+            present = max(0, min(file_size - block.data_offset, block.data_size)) // 4
+            available = present - np.arange(block.n_signals) * block.n_samples
+            missing = kept - np.clip(available, 0, kept)
+            channels = np.flatnonzero(missing) + 1
+            if channels.size:
+                warnings.warn(
+                    f"signal{number}.bin is cut short: it ends before the end of its last block. "
+                    f"{missing.sum()} of the samples kept in this block, in channels {channels[0]} "
+                    f"to {channels[-1]} of this file, are missing from the file and are imported as zeros. "
+                    "They are missing data, not recorded zeros.",
+                    UserWarning, stacklevel=2,
+                )
+        if n_extra:
+            warnings.warn(
+                f"signal{number}.bin is cut short: it ends {n_extra} bytes into the header of block "
+                f"{len(blocks) + 1}. This block and any following blocks are not imported.",
+                UserWarning, stacklevel=2,
+            )
+
+    if blocks2 and n_seg and len(blocks1) != len(blocks2):
+        number, longer = (1, blocks1) if len(blocks1) > len(blocks2) else (2, blocks2)
+        omitted = longer[n_seg:]
+        warnings.warn(
+            f"Block counts: signal1.bin = {len(blocks1)}, signal2.bin = {len(blocks2)}. "
+            f"Blocks left out of signal{number}.bin: {len(omitted)} ({sum(b.n_samples for b in omitted)} samples).",
+            UserWarning, stacklevel=2,
+        )
 
     total_samples = sum(lengths)
     total_chans = n_eeg + n_pns
@@ -248,7 +262,7 @@ def mff_importsignal(
             views.append(full_data[:, cursor:end])
             cursor = end
 
-    if sig2_path is not None and blocks2 is not None and n_pns > 0:
+    if sig2_path is not None and n_pns > 0:
         cursor = 0
         with sig2_path.open("rb") as fh2:
             for b2, length in zip(blocks2, lengths):
