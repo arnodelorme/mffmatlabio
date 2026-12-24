@@ -220,6 +220,16 @@ for iFile = 1:length(binfilenames)
     mfffactory.closeResource(signalResource);
 end
 
+% Keep the original channel stride even if padding is removed below.
+nBlocks = cellfun(@numel, floatData);
+nTotal = [0 0];
+for iFile = 1:length(binfilenames)
+    if nBlocks(iFile) > 0
+        nTotal(iFile) = size(floatData{iFile}{end}, 2);
+    end
+end
+nKept = nTotal;
+
 % combine autonomous and EEG data
 if ~isempty(floatData{2})
     
@@ -229,13 +239,13 @@ if ~isempty(floatData{2})
     % the dropped samples are all zero. Any other mismatch is an error. This
     % must stay before the empty PNS channel is removed, so that allDataSize
     % is computed with the same number of PNS channels as the other blocks.
-    nSeg = min(length(floatData{1}), length(floatData{2}));
+    nSeg = min(nBlocks);
     for iSegment = 1:nSeg
         n1 = size(floatData{1}{iSegment}, 2);
         n2 = size(floatData{2}{iSegment}, 2);
         if n1 == n2, continue; end
         n = min(n1, n2);
-        if iSegment ~= length(floatData{1}) || iSegment ~= length(floatData{2})
+        if iSegment ~= nBlocks(1) || iSegment ~= nBlocks(2)
             error('mff_importsignal:blockmismatch', ...
                 'Block %d: EEG has %d samples and PNS has %d samples. Only a zero-padded last block can be imported (issue #58)', iSegment, n1, n2);
         end
@@ -249,25 +259,43 @@ if ~isempty(floatData{2})
             msg = sprintf('%s The %d EEG samples kept in this last block are all zero as well: the EEG channels are flat at the end of the recording.', msg, n);
         end
         warning('mff_importsignal:lastblockpadded', '%s', msg);
-        % the Java reader returns zeros for what is missing at the end of a
-        % file that was cut short: tell these zeros from recorded ones
-        for iFile = 1:2
-            nPresent = lastblockpresent(binfilenames{iFile}, length(floatData{iFile}));
-            nTotal   = size(floatData{iFile}{iSegment}, 2);
-            nMissing = max(0, n - max(0, nPresent - (0:nChannels(iFile)-1)*nTotal)); % kept samples missing in each channel
-            if any(nMissing)
-                warning('mff_importsignal:truncatedfile', ...
-                    ['signal%d.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels %d to %d ' ...
-                    'of this file, are missing from the file and are imported as zeros. They are missing data, not recorded zeros.'], ...
-                    iFile, sum(nMissing), find(nMissing, 1), find(nMissing, 1, 'last'));
-            end
-        end
+        nKept(:) = n;
         floatData{1}{iSegment} = floatData{1}{iSegment}(:,1:n);
         floatData{2}{iSegment} = floatData{2}{iSegment}(:,1:n);
         allDataSize{1}(iSegment) = n*nChannels(1)*4;
         allDataSize{2}(iSegment) = n*nChannels(2)*4;
     end
-    
+end
+
+% The Java reader fills missing data with zeros and skips incomplete headers.
+% Check each file before removing the empty PNS channel (issue #79).
+for iFile = 1:length(binfilenames)
+    [nPresent, nExtra] = lastblockpresent(binfilenames{iFile}, nBlocks(iFile));
+    if nBlocks(iFile) > 0 && (isempty(floatData{2}) || nBlocks(iFile) == nSeg)
+        nMissing = max(0, nKept(iFile) - max(0, nPresent - (0:nChannels(iFile)-1)*nTotal(iFile)));
+        if any(nMissing)
+            warning('mff_importsignal:truncatedfile', ...
+                ['signal%d.bin is cut short: it ends before the end of its last block. %d of the samples kept in this block, in channels %d to %d ' ...
+                'of this file, are missing from the file and are imported as zeros. They are missing data, not recorded zeros.'], ...
+                iFile, sum(nMissing), find(nMissing, 1), find(nMissing, 1, 'last'));
+        end
+    end
+    if nExtra > 0
+        warning('mff_importsignal:truncatedfile', ...
+            'signal%d.bin is cut short: it ends %d bytes into the header of block %d. This block and any following blocks are not imported.', ...
+            iFile, nExtra, nBlocks(iFile)+1);
+    end
+end
+
+if ~isempty(floatData{2})
+    if nSeg > 0 && nBlocks(1) ~= nBlocks(2)
+        [~, longer] = max(nBlocks);
+        omitted = floatData{longer}(nSeg+1:end);
+        warning('mff_importsignal:missingblocks', ...
+            'Block counts: signal1.bin = %d, signal2.bin = %d. Blocks left out of signal%d.bin: %d (%d samples).', ...
+            nBlocks(1), nBlocks(2), longer, numel(omitted), sum(cellfun(@(x)size(x,2), omitted)));
+    end
+
     % remove last channel of PNS data if null
     uniqueLastChan = unique(floatData{2}{1}(end,:));
     if length(uniqueLastChan) == 1 && uniqueLastChan == 0
@@ -277,14 +305,14 @@ if ~isempty(floatData{2})
     
     % concatenate PNS data and EEG data
     try
-        for iSegment = 1:length(floatData{1})
+        for iSegment = 1:nSeg
             floatData{1}{iSegment} = [ floatData{1}{iSegment}; floatData{2}{iSegment} ];
         end
     catch ME
         error('Issue with concatenating the autonomous data and the EEG data: %s', ME.message);
     end
-    floatData   = floatData{1};
-    allDataSize = allDataSize{1} + allDataSize{2};
+    floatData   = floatData{1}(1:nSeg);
+    allDataSize = allDataSize{1}(1:nSeg) + allDataSize{2}(1:nSeg);
 else
     floatData = floatData{1};
     allDataSize = allDataSize{1};
@@ -341,14 +369,15 @@ end
 
 % Number of values of the last block (4 bytes each, stored one channel after
 % the other) that are really in a signal file, from its block headers and size
-function nPresent = lastblockpresent(fileName, nBlocks)
+% nExtra counts bytes after the last block read, including a partial header.
+function [nPresent, nExtra] = lastblockpresent(fileName, nBlocks)
 
 fid = fopen(fileName, 'r', 'ieee-le');
 if fid < 0, error('Cannot open %s', fileName); end
 fseek(fid, 0, 'eof');
 fileSize = ftell(fid);
 pos = 0; % start of the block
-headerSize = 0; dataSize = 0;
+dataPos = 0; dataSize = 0;
 for iBlock = 1:nBlocks
     dataPos = pos;
     if pos + 4 <= fileSize
@@ -367,3 +396,4 @@ for iBlock = 1:nBlocks
 end
 fclose(fid);
 nPresent = floor(max(0, min(fileSize - dataPos, dataSize))/4);
+nExtra = max(0, fileSize - pos);
