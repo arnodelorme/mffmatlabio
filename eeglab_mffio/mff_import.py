@@ -186,6 +186,8 @@ def mff_import(
 
     # 1. Import binary signal blocks
     float_data, all_data_size, srate_arr, nchans = mff_importsignal(folder)
+    if not float_data:
+        raise ValueError("signal1.bin holds no complete block")
 
     npns = int(nchans[1])
     n_channels = int(float_data[0].shape[0])
