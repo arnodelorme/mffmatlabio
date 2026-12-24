@@ -82,7 +82,6 @@ def recording(source, root, case):
     return folder
 
 
-COUNT_ERROR = "Issue with concatenating the autonomous data and the EEG data:"
 ERRORS = {
     "padded_middle": "Block 1: EEG has 4096 samples and PNS has 3488 samples. "
                      "Only a zero-padded last block can be imported (issue #58)",
@@ -90,7 +89,6 @@ ERRORS = {
                  "are not all zero, so they are not padding (issue #58)",
     "nan_pns": "Last block: EEG has 3488 samples and PNS has 4096 samples, and the 608 extra samples "
                "are not all zero, so they are not padding (issue #58)",
-    "more_eeg_blocks": COUNT_ERROR,
 }
 PADDED = ("padded_real", "padded_zero", "padded_pns")
 VALID = ("reference", *PADDED, "cut_padding", "cut_real", "cut_pns")
@@ -163,12 +161,19 @@ def test_mismatch(backend, source, tmp_path, case):
     assert not report.warning
     if backend.name == "python":
         assert report.error_id == "ValueError"
-    if case == "more_eeg_blocks":
-        assert report.error.startswith(COUNT_ERROR)
-    else:
-        assert report.error == ERRORS[case]
-        if backend.name == "matlab":
-            assert report.error_id == "mff_importsignal:blockmismatch"
+    assert report.error == ERRORS[case]
+    if backend.name == "matlab":
+        assert report.error_id == "mff_importsignal:blockmismatch"
+
+
+def test_more_eeg_blocks(backend, source, tmp_path):
+    report = backend.signal_report(recording(source, tmp_path, "more_eeg_blocks"))
+    assert not report.error
+    assert report.lengths == [3488]
+    assert report.sizes == [3697280]
+    assert report.warnings == [
+        "Block counts: signal1.bin = 2, signal2.bin = 1. Blocks left out of signal1.bin: 1 (1000 samples)."
+    ]
 
 
 @pytest.mark.parametrize("n_eeg,n_pns", [(258, 8), (1, 8), (257, 9)])
@@ -207,10 +212,7 @@ def test_signal_parity(request, tmp_path, source):
         left = recording(source, tmp_path / "matlab", case)
         right = recording(source, tmp_path / "python", case)
         a, b = matlab.signal_report(left), python.signal_report(right)
-        if case == "more_eeg_blocks":
-            assert a.error.startswith(COUNT_ERROR) and b.error.startswith(COUNT_ERROR)
-        else:
-            assert a.error == b.error, case
+        assert a.error == b.error, case
         assert (a.warning, a.lengths, a.sizes, a.channels) == (b.warning, b.lengths, b.sizes, b.channels), case
         if case in VALID:
             x = matlab.mff_import(left)

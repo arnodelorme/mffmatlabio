@@ -33,6 +33,8 @@ class SignalReport:
     lengths: list[int]
     sizes: list[int]
     channels: list[int]
+    warnings: list[str]
+    data: np.ndarray
 
 
 @dataclass
@@ -182,8 +184,11 @@ class MatlabBackend:
         self._dataset_vars: dict[int, tuple[dict[str, Any], str]] = {}
 
     def signal_report(self, path: Path) -> SignalReport:
-        eid, error, wid, warning, *layout = self.eng.mfftest_importsignal(str(path), nargout=7)
-        return SignalReport(eid, error, wid, warning, *(np.asarray(v).ravel().tolist() for v in layout))
+        eid, error, wid, warning, *layout, messages, data = self.eng.mfftest_importsignal(str(path), nargout=9)
+        return SignalReport(
+            eid, error, wid, warning, *(np.asarray(v).ravel().tolist() for v in layout),
+            list(messages), np.asarray(data),
+        )
 
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
         self._counter += 1
@@ -292,16 +297,19 @@ class PythonBackend:
     name = "python"
 
     def signal_report(self, path: Path) -> SignalReport:
+        eid = error = ""
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             try:
                 blocks, sizes, _, channels = eeglab_mffio.mff_importsignal(path)
             except ValueError as exc:
-                return SignalReport(type(exc).__name__, str(exc), "", "", [], [], [])
+                eid, error = type(exc).__name__, str(exc)
+                blocks, sizes, channels = [], np.array([]), []
         last = caught[-1] if caught else None
         return SignalReport(
-            "", "", last.category.__name__ if last else "", str(last.message) if last else "",
-            [b.shape[1] for b in blocks], sizes.tolist(), channels,
+            eid, error, last.category.__name__ if last else "", str(last.message) if last else "",
+            [b.shape[1] for b in blocks], sizes.tolist(), channels, [str(w.message) for w in caught],
+            np.concatenate(blocks, axis=1) if blocks else np.empty((0, 0), np.float32),
         )
 
     def mff_import(self, path: str | os.PathLike[str]) -> dict[str, Any]:
