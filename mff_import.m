@@ -310,12 +310,12 @@ if ~isempty(cat)
         %EEG.event(end).duration = (trial.eventend-trial.eventbegin)/1000000*EEG.srate; % this is sometimes off by 1e-13
     end
     
-    % adjust event latencies in case of gaps between segments
-    if any([cont(2:end).begintime] - [cont(1:end-1).endtime])
+    % adjust event latencies for a late first segment or gaps between segments
+    if cont(1).begintime ~= 0 || any([cont(2:end).begintime] - [cont(1:end-1).endtime])
         for iEvent = 1:lastOriEventIndex
             % find closest sample
             inds = find( EEG.event(iEvent).latency > [cont.samplebeg]);
-            if length(inds) > 1
+            if ~isempty(inds)
                 correction = (cont(inds(end)).samplebeg - sum([cont(1:inds(end)-1).samplelen]));
                 if correction
                     EEG.event(iEvent).latency = EEG.event(iEvent).latency - correction;
