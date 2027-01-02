@@ -389,15 +389,15 @@ def mff_import(
             cont[i_bound]["sampleend"] = cont[i_bound]["endtime"] / 1000000.0 * srate
             cont[i_bound]["samplelen"] = cont[i_bound]["sampleend"] - cont[i_bound]["samplebeg"]
 
-        # Adjust track event latencies when segments have gaps
-        if len(cont) > 1 and any(
+        # Adjust track event latencies for a late first segment or gaps between segments
+        if cont[0]["begintime"] != 0 or any(
             cont[i]["begintime"] - cont[i - 1]["endtime"] != 0 for i in range(1, len(cont))
         ):
             sample_begs = [float(ep["samplebeg"]) for ep in cont]
             for i_ev in range(last_ori_event_index):
                 lat = float(events[i_ev]["latency"])
                 inds = [idx for idx, sb in enumerate(sample_begs) if lat > sb]
-                if len(inds) > 1:
+                if inds:
                     last_idx = inds[-1]
                     correction = float(cont[last_idx]["samplebeg"]) - sum(
                         float(cont[k]["samplelen"]) for k in range(last_idx)

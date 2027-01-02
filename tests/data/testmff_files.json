@@ -1,0 +1,59 @@
+{
+  "repository": "sccn/eeglab",
+  "tag": "8ac485f654d6bbb1a6acb8dc9ef3f2eaf3d409ba",
+  "folder_prefix": "sample_data/test_data",
+  "folders": {
+    "testmff.mff": [
+      {
+        "path": "Contents/Info.plist",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "Contents/PkgInfo",
+        "size": 8,
+        "sha256": "ffe6cb5c0493916f026fb8ba01b7b07c7746ca6cb0cb499051ec45575a3bbadb"
+      },
+      {
+        "path": "Events_exported_from_EEGLAB_1.xml",
+        "size": 3855,
+        "sha256": "0a2dda28d09376fcf0a52c8ac33838e8ad5792f85dae1b3a9c303ef964a6cade"
+      },
+      {
+        "path": "Events_exported_from_EEGLAB_2.xml",
+        "size": 4519,
+        "sha256": "a2bf24458846660c0fe31a2eaf368614b447b28da49788f988fa59e0dfa3f652"
+      },
+      {
+        "path": "categories.xml",
+        "size": 12894,
+        "sha256": "ea33f6808fcfa88bd9a3fe87f6b42633b925ed41b641b6d6c66e87a38c640ece"
+      },
+      {
+        "path": "epochs.xml",
+        "size": 474,
+        "sha256": "2eec5cd866686e4e34030f7abec528c3406d3351379b779978722a831f33f9d3"
+      },
+      {
+        "path": "info.xml",
+        "size": 259,
+        "sha256": "e6a9e5a91aee0f246a8af9ddffacc8965a90c76d2632b42de230301234d1f9a4"
+      },
+      {
+        "path": "info1.xml",
+        "size": 461,
+        "sha256": "1483497884fa52fea4d3cf57705e086f2e84639290352ffa8985ccf5af318135"
+      },
+      {
+        "path": "sensorLayout.xml",
+        "size": 52565,
+        "sha256": "ceadba7eb6bf94ae398d4ff59e60392c92b99447482992bc633d7569cd1144df"
+      },
+      {
+        "path": "signal1.bin",
+        "size": 620952,
+        "sha256": "93edf1efa6fc3b199a3f4c8d732e3919cc21db0c497f8a570b99dad53171a5a9"
+      }
+    ]
+  }
+}
